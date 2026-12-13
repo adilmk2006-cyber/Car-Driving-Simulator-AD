@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Abu Dhabi Driving School Simulator</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "./lib/three/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+
+  <!-- ===== HUD ===== -->
+  <div id="hud" class="hidden">
+    <div id="hud-topleft">
+      <div id="hud-mode">FREE DRIVE</div>
+      <div id="hud-location"></div>
+      <div id="hud-tip"></div>
+    </div>
+    <div id="toasts"></div>
+    <div id="hud-minimap-wrap"><canvas id="hud-minimap" width="220" height="220"></canvas></div>
+    <div id="hud-bottom">
+      <div id="hud-indicators">
+        <div id="ind-left" class="ind-arrow">&#9664;</div>
+        <div id="ind-hazard" class="ind-hazard">&#9650;</div>
+        <div id="ind-right" class="ind-arrow">&#9654;</div>
+      </div>
+      <div id="hud-cluster">
+        <div id="hud-limit" class="limit-sign"><span>60</span></div>
+        <div id="hud-speed-wrap">
+          <canvas id="hud-speedo" width="200" height="200"></canvas>
+          <div id="hud-speed"><span id="hud-speed-val">0</span><small>km/h</small></div>
+        </div>
+        <div id="hud-status">
+          <div id="hud-gear">D</div>
+          <div id="hud-hold" class="pill">AUTO HOLD</div>
+          <div id="hud-hb" class="pill red">HANDBRAKE</div>
+          <div id="hud-gap" class="pill"></div>
+          <div id="hud-gaze"></div>
+        </div>
+      </div>
+    </div>
+    <div id="hud-help-hint">Esc: menu &middot; F1: controls &middot; T: replay last 10 s</div>
+  </div>
+
+  <!-- ===== Overlays / menus ===== -->
+  <div id="overlay" class="hidden"></div>
+
+  <div id="loading">
+    <div class="loading-box">
+      <div class="logo-ar">مدرسة القيادة الافتراضية</div>
+      <h1>Abu Dhabi Driving School Simulator</h1>
+      <p id="loading-msg">Loading&hellip;</p>
+    </div>
+  </div>
+
+  <noscript>This simulator needs JavaScript.</noscript>
+  <script>
+    // Browsers refuse to load ES modules from file:// - explain how to start a local server instead.
+    if (location.protocol === 'file:') {
+      document.getElementById('loading-msg').innerHTML =
+        'Please open this simulator through a local web server, not directly from disk.<br><br>' +
+        'In this folder run:<br><code style="background:#0d1117;padding:4px 8px;border-radius:6px">python3 -m http.server 8000</code><br>' +
+        'then open <b>http://localhost:8000</b>';
+    }
+  </script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

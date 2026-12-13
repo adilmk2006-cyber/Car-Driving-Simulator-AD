@@ -1,0 +1,88 @@
+// Violation feedback cards: what you did, the rule, the correct action and the penalty
+// (official value or VERIFY, plus the press-reported figure clearly labelled as unverified).
+const SEV_LABEL = { severe: 'SEVERE', major: 'MAJOR', minor: 'MINOR', advice: 'ADVICE' };
+
+export function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// HTML block describing a violation (shared by toasts, the pause-menu log and the report)
+export function violationHtml(v, db, settings, opts = {}) {
+  const r = v.rule;
+  const pen = db.penaltyText(r, settings);
+  const rp = pen.info.rawReported;
+  let html = '';
+  html += `<div class="row"><span class="lbl">What you did:</span>${esc(v.what)}</div>`;
+  html += `<div class="row rule"><span class="lbl">Rule:</span>${esc(r.description)}</div>`;
+  html += `<div class="row"><span class="lbl">Correct action:</span>${esc(r.correct_behaviour)}</div>`;
+  html += `<div class="row pen"><span class="lbl">Official penalty:</span>${pen.info.status === 'VERIFY' ? `<span class="verify">${esc(pen.official)}</span>` : esc(pen.official)}</div>`;
+  if (pen.reported) {
+    html += `<div class="row unv">Press-reported, unverified: ${esc(pen.reported)}${rp && rp.sources && rp.sources[0] ? ` <span class="tag-unv">${esc(rp.sources[0].publisher)}</span>` : ''}</div>`;
+  } else if (rp && rp.note && settings.showReportedPenalties !== false && opts.notes) {
+    html += `<div class="row unv">${esc(rp.note)}</div>`;
+  }
+  if (opts.source !== false) html += `<div class="src">Source: ${esc(r.source)}${r.last_verified ? ` · verified ${esc(r.last_verified)}` : ' · last verified: not yet (VERIFY)'}</div>`;
+  return html;
+}
+
+export class Toasts {
+  constructor(container, db, settings) {
+    this.el = container; this.db = db; this.settings = settings;
+    this.onReplay = null;
+    this.items = [];
+  }
+
+  clear() { for (const t of this.items) t.el.remove(); this.items = []; }
+
+  show(v) {
+    const sev = v.severity;
+    const div = document.createElement('div');
+    div.className = `toast ${sev}`;
+    const title = sev === 'advice' ? 'ℹ' : '⚠';
+    div.innerHTML = `<h4><span>${title} ${esc(v.rule.title)}</span><span class="sev">${SEV_LABEL[sev] || sev.toUpperCase()} · −${v.deduction}</span></h4>${violationHtml(v, this.db, this.settings)}
+      <div class="btns">${v.replay && v.replay.frames.length > 3 ? '<button data-a="replay">▶ Replay (top-down)</button>' : ''}<button data-a="close">Dismiss</button></div>`;
+    for (const b of div.querySelectorAll('button')) {
+      b.tabIndex = -1;
+      b.addEventListener('mousedown', (e) => e.preventDefault()); // keep keyboard focus on the game
+      b.addEventListener('click', () => {
+        if (b.dataset.a === 'replay' && this.onReplay) this.onReplay(v);
+        this._remove(item);
+      });
+    }
+    const dur = (this.settings.toastSeconds || 9) + (sev === 'severe' ? 5 : sev === 'major' ? 2 : 0);
+    const item = { el: div, left: dur, hover: false };
+    div.addEventListener('mouseenter', () => (item.hover = true));
+    div.addEventListener('mouseleave', () => (item.hover = false));
+    this.el.prepend(div);
+    this.items.unshift(item);
+    while (this.items.length > 3) this._remove(this.items[this.items.length - 1]);
+  }
+
+  good(text) { this._note(text, 'good', '✓', 4); }
+
+  // neutral information (not a violation, not praise)
+  info(text) { this._note(text, 'info', 'ℹ', 9); }
+
+  _note(text, cls, icon, seconds) {
+    const div = document.createElement('div');
+    div.className = 'toast ' + cls;
+    div.innerHTML = `<div class="${cls}-text">${icon} ${esc(text)}</div>`;
+    const item = { el: div, left: seconds, hover: false, good: true };
+    this.el.prepend(div); this.items.unshift(item);
+    while (this.items.length > 3) this._remove(this.items[this.items.length - 1]);
+  }
+
+  _remove(item) {
+    const i = this.items.indexOf(item);
+    if (i < 0) return;
+    this.items.splice(i, 1);
+    item.el.classList.add('out');
+    setTimeout(() => item.el.remove(), 320);
+  }
+
+  update(dt) {
+    for (const it of [...this.items]) {
+      if (it.hover) continue;
+      it.left -= dt;
+      if (it.left <= 0) this._remove(it);
+    }
+  }
+}

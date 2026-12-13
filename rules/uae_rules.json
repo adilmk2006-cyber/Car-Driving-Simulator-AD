@@ -1,0 +1,932 @@
+{
+  "meta": {
+    "title": "Abu Dhabi / UAE road rules used by the simulator",
+    "jurisdiction": "Abu Dhabi, United Arab Emirates (federal traffic law applies nationwide; Abu Dhabi adds its own enforcement rules)",
+    "schema_version": 1,
+    "file_last_updated": "2026-12-13",
+    "legal_basis": [
+      "Federal Decree-Law No. 14 of 2024 on Traffic Regulation (in force 29 March 2025) and its executive regulations",
+      "Ministerial Resolution No. 178 of 2017 (traffic violations schedule: fines, black points, impoundment) - may be amended/replaced by the 2024 law's regulations",
+      "Abu Dhabi Police (adpolice.gov.ae) and Abu Dhabi Mobility / ITC (itc.gov.ae) announcements",
+      "UAE Ministry of Interior (moi.gov.ae) and the UAE government portal (u.ae)"
+    ],
+    "verification_policy": "Official penalty fields (penalty.fine_aed / black_points / impound_days) are ONLY filled when confirmed against an official source (Abu Dhabi Police, Abu Dhabi Mobility/ITC, UAE Ministry of Interior, or the text of Federal Decree-Law No. 14 of 2024 and its regulations). Otherwise they are null and penalty.status is 'VERIFY'. Never invent numbers.",
+    "verification_status_note": "When this file was written (2026-12-13) the official sites (u.ae, adpolice.gov.ae, moi.gov.ae, uaelegislation.gov.ae) could not be reached from the build environment, so NO penalty could be confirmed against an official source. Every official penalty field is therefore null + 'VERIFY'. Where reputable UAE newspapers reported a figure (usually quoting police), it is stored separately under 'reported_penalty' together with the article, clearly marked as unverified. The game labels these as 'press-reported, unverified'. See rules/VERIFY.md for how to verify and update.",
+    "black_points_suspension_threshold": 24,
+    "black_points_suspension_threshold_source": "Widely reported UAE black-point system (24 points within 12 months leads to licence suspension). Status: VERIFY against MOI.",
+    "speed_buffer_kmh": 0,
+    "speed_buffer_note": "Abu Dhabi has NO speed buffer: exceeding the posted limit by any amount counts as speeding (Abu Dhabi Police removed the 20 km/h buffer in August 2018, as widely reported). This differs from Dubai and some other emirates. The simulator therefore flags speeding as soon as your displayed speed is above the posted limit.",
+    "emergency_numbers": {
+      "police": "999",
+      "ambulance": "998",
+      "civil_defence_fire": "997",
+      "note": "Minor accidents with no injuries can be reported through the Abu Dhabi Police / MOI UAE smart apps. VERIFY current app names."
+    },
+    "disclaimer": "This is a learning tool, not legal advice. Rules and penalties change. Always check the official Abu Dhabi Police, Abu Dhabi Mobility and UAE Ministry of Interior sources."
+  },
+
+  "speed_limits": {
+    "note": "These are the posted limits used on the SIMULATOR's fictional map (world design values, typical of Abu Dhabi road classes). They are not legal claims about specific real roads.",
+    "residential": 40,
+    "school_zone": 40,
+    "urban_street": 60,
+    "urban_arterial": 80,
+    "rural_single_carriageway": 100,
+    "highway": 120,
+    "highway_fast": 140,
+    "roundabout_advisory": 40,
+    "car_park": 20
+  },
+
+  "parameters": {
+    "note": "Game detection thresholds (training parameters, not legal values).",
+    "speeding_grace_seconds": 1.0,
+    "speeding_repeat_seconds": 10,
+    "tailgating_safe_gap_seconds": 2.0,
+    "tailgating_violation_gap_seconds": 1.0,
+    "tailgating_violation_duration_seconds": 3.0,
+    "tailgating_min_speed_kmh": 25,
+    "tailgating_bad_weather_gap_seconds": 4.0,
+    "indicator_min_lead_seconds": 0.8,
+    "indicator_turn_window_metres": 40,
+    "mirror_check_window_seconds": 6,
+    "blind_spot_check_window_seconds": 6,
+    "stop_sign_full_stop_kmh": 1,
+    "stop_sign_check_zone_metres": 8,
+    "give_way_min_time_gap_seconds": 3.0,
+    "pedestrian_conflict_lateral_metres": 4.0,
+    "amber_comfortable_decel_ms2": 4.0,
+    "amber_reaction_time_seconds": 1.0,
+    "slow_fast_lane_margin_kmh": 20,
+    "slow_fast_lane_duration_seconds": 10,
+    "hazard_moving_kmh": 5,
+    "hazard_moving_duration_seconds": 5,
+    "yellow_box_stop_seconds": 1.5,
+    "wrong_way_duration_seconds": 1.2,
+    "pavement_duration_seconds": 0.6
+  },
+
+  "rules": [
+    {
+      "id": "SPEED_OVER_UP_TO_20",
+      "category": "speed",
+      "type": "law",
+      "title": "Speeding: up to 20 km/h over the limit",
+      "description": "Driving faster than the posted speed limit by up to 20 km/h. In Abu Dhabi there is no buffer: even 1 km/h over the posted limit is speeding.",
+      "correct_behaviour": "Keep your speed at or below the posted limit at all times. Check the speedometer after every speed-limit sign, and ease off early when you see a lower limit ahead.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 300, "black_points": 0, "impound_days": 0,
+        "sources": [
+          { "publisher": "Emirates 24|7", "title": "Driving in the UAE: Full list of 141 traffic violations and fines", "url": "https://www.emirates247.com/uae-guide/driving-in-the-uae-full-list-of-141-traffic-violations-fines-black-points-and-impoundment-rules/2683" },
+          { "publisher": "Khaleej Times", "title": "UAE: 8 speeding violations explained", "url": "https://www.khaleejtimes.com/uae/transport/uae-8-speeding-violations-explained-why-traffic-fines-range-from-dh300-to-dh3000" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported, not confirmed against the official schedule."
+      },
+      "source": "Federal traffic violations schedule (speeding bands). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 4, "phase": 1 }
+    },
+    {
+      "id": "SPEED_OVER_UP_TO_30",
+      "category": "speed",
+      "type": "law",
+      "title": "Speeding: 21-30 km/h over the limit",
+      "description": "Driving more than 20 and up to 30 km/h above the posted limit.",
+      "correct_behaviour": "Slow down to the posted limit. Higher speed means a longer stopping distance and a much worse crash.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 600, "black_points": 0, "impound_days": 0,
+        "sources": [
+          { "publisher": "Emirates 24|7", "title": "Driving in the UAE: Full list of 141 traffic violations and fines", "url": "https://www.emirates247.com/uae-guide/driving-in-the-uae-full-list-of-141-traffic-violations-fines-black-points-and-impoundment-rules/2683" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported, not confirmed against the official schedule."
+      },
+      "source": "Federal traffic violations schedule (speeding bands). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 8, "phase": 1 }
+    },
+    {
+      "id": "SPEED_OVER_UP_TO_40",
+      "category": "speed",
+      "type": "law",
+      "title": "Speeding: 31-40 km/h over the limit",
+      "description": "Driving more than 30 and up to 40 km/h above the posted limit.",
+      "correct_behaviour": "Slow down to the posted limit immediately.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 700, "black_points": 0, "impound_days": 0,
+        "sources": [
+          { "publisher": "Emirates 24|7", "title": "Driving in the UAE: Full list of 141 traffic violations and fines", "url": "https://www.emirates247.com/uae-guide/driving-in-the-uae-full-list-of-141-traffic-violations-fines-black-points-and-impoundment-rules/2683" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported, not confirmed against the official schedule."
+      },
+      "source": "Federal traffic violations schedule (speeding bands). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 10, "phase": 1 }
+    },
+    {
+      "id": "SPEED_OVER_UP_TO_50",
+      "category": "speed",
+      "type": "law",
+      "title": "Speeding: 41-50 km/h over the limit",
+      "description": "Driving more than 40 and up to 50 km/h above the posted limit.",
+      "correct_behaviour": "Slow down to the posted limit immediately.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 1000, "black_points": 0, "impound_days": 0,
+        "sources": [
+          { "publisher": "Emirates 24|7", "title": "Driving in the UAE: Full list of 141 traffic violations and fines", "url": "https://www.emirates247.com/uae-guide/driving-in-the-uae-full-list-of-141-traffic-violations-fines-black-points-and-impoundment-rules/2683" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported, not confirmed against the official schedule."
+      },
+      "source": "Federal traffic violations schedule (speeding bands). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 14, "phase": 1 }
+    },
+    {
+      "id": "SPEED_OVER_UP_TO_60",
+      "category": "speed",
+      "type": "law",
+      "title": "Speeding: 51-60 km/h over the limit",
+      "description": "Driving more than 50 and up to 60 km/h above the posted limit.",
+      "correct_behaviour": "Slow down to the posted limit immediately. Speeds this high are extremely dangerous.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 1500, "black_points": 6, "impound_days": 15,
+        "sources": [
+          { "publisher": "Gulf News", "title": "How much is a speeding fine in the UAE?", "url": "https://gulfnews.com/living-in-uae/transport/how-much-is-a-speeding-fine-in-the-uae-1.1663255362438" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported, not confirmed against the official schedule."
+      },
+      "source": "Federal traffic violations schedule (speeding bands). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 18, "phase": 1 }
+    },
+    {
+      "id": "SPEED_OVER_MORE_THAN_60",
+      "category": "speed",
+      "type": "law",
+      "title": "Speeding: more than 60 km/h over the limit",
+      "description": "Driving more than 60 km/h above the posted limit.",
+      "correct_behaviour": "Never drive at these speeds. Slow down to the posted limit immediately.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 2000, "black_points": 12, "impound_days": 30,
+        "sources": [
+          { "publisher": "Gulf News", "title": "How much is a speeding fine in the UAE?", "url": "https://gulfnews.com/living-in-uae/transport/how-much-is-a-speeding-fine-in-the-uae-1.1663255362438" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported, not confirmed. One 2025 article listed a different amount for this band."
+      },
+      "source": "Federal traffic violations schedule (speeding bands). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 25, "phase": 1 }
+    },
+    {
+      "id": "SPEED_OVER_MORE_THAN_80",
+      "category": "speed",
+      "type": "law",
+      "title": "Speeding: more than 80 km/h over the limit",
+      "description": "Driving more than 80 km/h above the posted limit.",
+      "correct_behaviour": "Never drive at these speeds.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 3000, "black_points": 23, "impound_days": 60,
+        "sources": [
+          { "publisher": "Khaleej Times", "title": "UAE: 8 speeding violations explained", "url": "https://www.khaleejtimes.com/uae/transport/uae-8-speeding-violations-explained-why-traffic-fines-range-from-dh300-to-dh3000" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported, not confirmed against the official schedule."
+      },
+      "source": "Federal traffic violations schedule (speeding bands). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 35, "phase": 1 }
+    },
+    {
+      "id": "SLOW_IN_FAST_LANE",
+      "category": "lanes",
+      "type": "law",
+      "title": "Driving slowly in the left (fast) lane",
+      "description": "Staying in the left-most lane well below the speed limit with no one to overtake, holding up traffic behind you.",
+      "correct_behaviour": "Keep right unless you are overtaking. Use the left lane only to overtake, then move back to the right when it is safe (mirror, signal, blind spot, move).",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 400, "black_points": null, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "Abu Dhabi minimum speed limit on E311 removed - will you still pay Dh400 for driving slowly?", "url": "https://gulfnews.com/living-in-uae/transport/abu-dhabi-minimum-speed-limit-on-e311-removed-will-you-still-pay-dh400-for-driving-slowly-1.500094305" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported figure relates to driving below a posted minimum speed. The E311 minimum-speed rule was reported removed in April 2025. Not confirmed."
+      },
+      "source": "Federal traffic law (lane discipline / minimum speed). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 4, "phase": 1 }
+    },
+    {
+      "id": "KEEP_RIGHT",
+      "category": "lanes",
+      "type": "best_practice",
+      "title": "Keep right unless overtaking",
+      "description": "You stayed in a left lane for a long time although the lane to your right was free.",
+      "correct_behaviour": "After overtaking, check your mirrors, signal right, check the blind spot and return to the right-hand lanes. Leave the left lane free for overtaking.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "NO_SPECIFIC_FINE" },
+      "reported_penalty": null,
+      "source": "UAE driving-test guidance (lane discipline).",
+      "last_verified": null,
+      "training": { "severity": "advice", "score_deduction": 2, "phase": 1 }
+    },
+    {
+      "id": "OVERTAKE_FROM_RIGHT",
+      "category": "lanes",
+      "type": "law",
+      "title": "Overtaking from the right",
+      "description": "You moved to a lane on the right in order to pass a slower vehicle, then passed it on its right side.",
+      "correct_behaviour": "Overtake only on the LEFT. If a slow car blocks the left lane, keep a safe gap and wait. Never weave to the right to pass.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (overtaking rules). Verify the penalty on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 8, "phase": 1 }
+    },
+    {
+      "id": "SOLID_LINE_LANE_CHANGE",
+      "category": "lanes",
+      "type": "law",
+      "title": "Changing lanes across a solid white line",
+      "description": "You changed lanes where the lane divider is a solid line (for example in the last metres before a junction or roundabout, or in a tunnel).",
+      "correct_behaviour": "Choose your lane early, while the lane lines are still broken. Where lines are solid, stay in your lane. If you are in the wrong lane, carry on and correct your route later.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (road markings / not obeying road markings). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 6, "phase": 1 }
+    },
+    {
+      "id": "SUDDEN_SWERVE",
+      "category": "lanes",
+      "type": "law",
+      "title": "Sudden swerving / sudden lane change",
+      "description": "You moved sideways across a lane very quickly.",
+      "correct_behaviour": "Change lanes smoothly and gradually: mirror, signal, blind spot, then drift across over about 3 seconds.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 1000, "black_points": 4, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "Dh1,000 fine, four traffic black points for sudden swerving on the roads, Abu Dhabi Police warn", "url": "https://gulfnews.com/uae/transport/dh1000-fine-four-traffic-black-points-for-sudden-swerving-on-the-roads-abu-dhabi-police-warn-1.85396608" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Impoundment has been reported when swerving causes a crash. Not confirmed."
+      },
+      "source": "Federal traffic law (sudden deviation). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 8, "phase": 1 }
+    },
+    {
+      "id": "HARD_SHOULDER",
+      "category": "lanes",
+      "type": "law",
+      "title": "Driving or overtaking on the hard shoulder",
+      "description": "You drove on the hard shoulder (beyond the solid yellow or white edge line).",
+      "correct_behaviour": "The hard shoulder is only for emergencies and breakdowns. Stay in the marked lanes even in a jam.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 1000, "black_points": 6, "impound_days": null,
+        "sources": [
+          { "publisher": "Khaleej Times", "title": "Abu Dhabi Police issue warning to drivers using road shoulders to beat traffic", "url": "https://www.khaleejtimes.com/uae/transport/abu-dhabi-police-warning-drivers-using-road-shoulders-beat-traffic" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported (overtaking on the road shoulder). Older lists show a different amount. Not confirmed."
+      },
+      "source": "Federal traffic violations schedule. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 10, "phase": 2 }
+    },
+    {
+      "id": "WRONG_WAY",
+      "category": "lanes",
+      "type": "law",
+      "title": "Driving against the flow of traffic",
+      "description": "You were driving in the wrong direction for the lane you were in.",
+      "correct_behaviour": "In the UAE traffic drives on the RIGHT. Stay on the right-hand side of the road. Never reverse or drive the wrong way, even for a short distance.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law. Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 20, "phase": 1 }
+    },
+    {
+      "id": "DRIVING_ON_PAVEMENT",
+      "category": "lanes",
+      "type": "law",
+      "title": "Driving on the pavement / kerb / median",
+      "description": "Your car mounted the pavement, a traffic island or the central median.",
+      "correct_behaviour": "Keep all four wheels on the carriageway. Slow down before turns so you can follow your lane, and turn into the correct lane.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law. Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 8, "phase": 1 }
+    },
+    {
+      "id": "TAILGATING",
+      "category": "following",
+      "type": "law",
+      "title": "Tailgating (not keeping a safe distance)",
+      "description": "You followed the vehicle ahead too closely for several seconds.",
+      "correct_behaviour": "Use the 2-second rule: when the car ahead passes a fixed point, you should need at least 2 seconds to reach it. Double it (4+ seconds) in rain, fog or sand.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 400, "black_points": 4, "impound_days": null,
+        "sources": [
+          { "publisher": "The National", "title": "Drivers caught tailgating can have four black points imposed", "url": "https://www.thenationalnews.com/uae/transport/2023/08/24/traffic-fines-black-points-dubai-accident-free-day" },
+          { "publisher": "Gulf News", "title": "Traffic fines in Abu Dhabi - all you need to know", "url": "https://gulfnews.com/living-in-uae/transport/traffic-fines-in-abu-dhabi--all-you-need-to-know-about-driving-violations-in-the-emirate-1.1649858928657" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Some reports say Abu Dhabi also impounds the vehicle for tailgating; figures conflict. Not confirmed."
+      },
+      "source": "Federal traffic law (safe following distance). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 8, "phase": 1 }
+    },
+    {
+      "id": "NO_INDICATOR_LANE_CHANGE",
+      "category": "indicators",
+      "type": "law",
+      "title": "Lane change without indicating",
+      "description": "You changed lanes without switching on the indicator in good time.",
+      "correct_behaviour": "Mirror - Signal - Blind spot - Manoeuvre. Switch the indicator on BEFORE you start moving across (at least about 3 blinks), then cancel it afterwards.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 400, "black_points": null, "impound_days": null,
+        "sources": [
+          { "publisher": "Khaleej Times", "title": "Dh400 fine for changing lanes without signal in Abu Dhabi", "url": "https://www.khaleejtimes.com/nation/abu-dhabi/dh400-fine-for-changing-lanes-without-signal-in-abu-dhabi" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. No black-point figure was reported. Not confirmed."
+      },
+      "source": "Federal traffic law (use of indicators). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 5, "phase": 1 }
+    },
+    {
+      "id": "NO_INDICATOR_TURN",
+      "category": "indicators",
+      "type": "law",
+      "title": "Turning without indicating",
+      "description": "You turned left/right or made a U-turn at a junction without indicating beforehand.",
+      "correct_behaviour": "Indicate well before the junction (about 30-40 m, or before you move into the turning lane) so other drivers and pedestrians know what you will do.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 400, "black_points": null, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "All the traffic fines in the UAE that you should be aware of", "url": "https://gulfnews.com/living-in-uae/safety-security/all-the-traffic-fines-in-the-uae-that-you-should-be-aware-of-1.1612353754762" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported ('failure to use signal light when changing direction or making turns'). Not confirmed."
+      },
+      "source": "Federal traffic law (use of indicators). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 5, "phase": 1 }
+    },
+    {
+      "id": "NO_INDICATOR_ROUNDABOUT",
+      "category": "roundabouts",
+      "type": "law",
+      "title": "Roundabout: not indicating",
+      "description": "You did not indicate correctly at the roundabout: right when approaching for the first exit, left when approaching in the left lane for a left turn or U-turn, and right just before your exit.",
+      "correct_behaviour": "1st exit: indicate RIGHT on approach. Left turn / U-turn: indicate LEFT on approach and while circulating. Straight on: no signal on approach. ALWAYS indicate RIGHT after passing the exit before the one you want.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 400, "black_points": null, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "All the traffic fines in the UAE that you should be aware of", "url": "https://gulfnews.com/living-in-uae/safety-security/all-the-traffic-fines-in-the-uae-that-you-should-be-aware-of-1.1612353754762" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported general indicator offence. Not confirmed."
+      },
+      "source": "Federal traffic law (use of indicators); UAE driving-test roundabout procedure.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 5, "phase": 1 }
+    },
+    {
+      "id": "INDICATOR_LEFT_ON",
+      "category": "indicators",
+      "type": "best_practice",
+      "title": "Indicator left on",
+      "description": "Your indicator stayed on long after your manoeuvre, which misleads other road users.",
+      "correct_behaviour": "Cancel the indicator after a lane change or a gentle turn (it only cancels itself after a sharp turn).",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "NO_SPECIFIC_FINE" },
+      "reported_penalty": null,
+      "source": "UAE driving-test guidance.",
+      "last_verified": null,
+      "training": { "severity": "advice", "score_deduction": 1, "phase": 1 }
+    },
+    {
+      "id": "NO_MIRROR_CHECK",
+      "category": "observation",
+      "type": "best_practice",
+      "title": "No mirror check",
+      "description": "You changed lanes, merged or left a roundabout without checking the mirrors first.",
+      "correct_behaviour": "Before every lane change, merge, turn or roundabout exit: check the rear-view mirror and the side mirror on the side you are moving to (tap Z = left mirror, X = right mirror, R = rear-view mirror).",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "NO_SPECIFIC_FINE" },
+      "reported_penalty": null,
+      "source": "UAE driving-test guidance (observation is a test fault). Not a separate fine.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 4, "phase": 1 }
+    },
+    {
+      "id": "NO_BLIND_SPOT_CHECK",
+      "category": "observation",
+      "type": "best_practice",
+      "title": "No blind-spot (shoulder) check",
+      "description": "You changed lanes without a quick look over your shoulder. Mirrors do not show the blind spot beside your rear wheel.",
+      "correct_behaviour": "Just before moving across, glance over the shoulder on that side (hold Z or X, or hold the right mouse button and look) to make sure no car or motorbike is alongside you.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "NO_SPECIFIC_FINE" },
+      "reported_penalty": null,
+      "source": "UAE driving-test guidance. Not a separate fine.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 3, "phase": 1 }
+    },
+    {
+      "id": "RED_LIGHT",
+      "category": "signals",
+      "type": "law",
+      "title": "Running a red light",
+      "description": "You crossed the stop line while the traffic light was red.",
+      "correct_behaviour": "Stop behind the white stop line when the light is red and wait for green. Plan ahead: slow down when you see a light that has been green for a while.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 1000, "black_points": 12, "impound_days": 30,
+        "sources": [
+          { "publisher": "Gulf News", "title": "Abu Dhabi: Dh51,000 fine, 12 black points for jumping red light", "url": "https://gulfnews.com/uae/transport/abu-dhabi-dh51000-fine-12-black-points-for-jumping-red-light-1.83135777" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Abu Dhabi has also been reported to charge a large impound-release fee (reported AED 50,000) and to suspend the licence. Not confirmed."
+      },
+      "source": "Federal traffic violations schedule; Abu Dhabi impound rules. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 30, "phase": 1 }
+    },
+    {
+      "id": "AMBER_COULD_STOP",
+      "category": "signals",
+      "type": "best_practice",
+      "title": "Went through amber when you could have stopped",
+      "description": "The light turned amber while you still had enough distance to stop comfortably, but you carried on.",
+      "correct_behaviour": "Amber means STOP, unless you are so close to the line that stopping would be unsafe. Approach long-green lights ready to brake.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "NO_SPECIFIC_FINE" },
+      "reported_penalty": null,
+      "source": "UAE driving-test guidance on amber lights.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 5, "phase": 1 }
+    },
+    {
+      "id": "STOP_SIGN",
+      "category": "junctions",
+      "type": "law",
+      "title": "Not stopping completely at a STOP sign",
+      "description": "You crossed the stop line at a STOP sign without coming to a complete stop.",
+      "correct_behaviour": "At a STOP sign, stop completely (0 km/h) at the solid white line, look both ways, and only go when it is clear. Slowing down is not enough.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (obeying traffic signs). Verify the penalty on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 10, "phase": 1 }
+    },
+    {
+      "id": "FAIL_GIVE_WAY_JUNCTION",
+      "category": "junctions",
+      "type": "law",
+      "title": "Failing to give way at a junction",
+      "description": "You pulled out from a STOP or GIVE WAY junction into the path of traffic on the main road.",
+      "correct_behaviour": "At GIVE WAY (inverted triangle) and STOP signs, traffic on the main road has priority. Wait for a safe gap, which means the approaching vehicle would not need to brake.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (priority / giving way). Verify the penalty on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 12, "phase": 1 }
+    },
+    {
+      "id": "FAIL_GIVE_WAY_ONCOMING",
+      "category": "junctions",
+      "type": "law",
+      "title": "Turning across oncoming traffic",
+      "description": "You turned left across the path of oncoming traffic that had priority.",
+      "correct_behaviour": "When turning left without a green arrow, wait for oncoming traffic to pass. Only turn when there is a safe gap.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (priority). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 12, "phase": 1 }
+    },
+    {
+      "id": "WRONG_LANE_FOR_TURN",
+      "category": "junctions",
+      "type": "law",
+      "title": "Turning from the wrong lane",
+      "description": "You made a movement that the lane arrows of your lane did not allow (for example turning left from a straight-ahead lane).",
+      "correct_behaviour": "Read the lane arrows and overhead signs early and move into the correct lane before the solid lines start. If you are in the wrong lane, follow your lane's arrow and re-route.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (obeying lane markings). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 8, "phase": 1 }
+    },
+    {
+      "id": "YELLOW_BOX",
+      "category": "junctions",
+      "type": "law",
+      "title": "Stopping in a yellow box junction",
+      "description": "You entered the yellow criss-cross box and stopped inside it.",
+      "correct_behaviour": "Do not enter a yellow box junction unless your exit on the far side is clear, even if your light is green.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 500, "black_points": null, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "UAE: 5 cases when stopping your car can lead to fines, black points", "url": "https://gulfnews.com/living-in-uae/transport/uae-5-cases-when-stopping-your-car-can-lead-to-fines-black-points-1.1666104884581" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. No black-point figure was reported. Not confirmed."
+      },
+      "source": "Federal traffic violations schedule. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 6, "phase": 1 }
+    },
+    {
+      "id": "RBT_FAIL_GIVE_WAY",
+      "category": "roundabouts",
+      "type": "law",
+      "title": "Roundabout: not giving way to circulating traffic",
+      "description": "You entered the roundabout while a vehicle already on it was approaching from your LEFT.",
+      "correct_behaviour": "Traffic already on the roundabout has priority. Slow down on approach, look LEFT, and enter only when there is a safe gap. Stop at the give-way line if needed.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (priority at roundabouts). Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 12, "phase": 1 }
+    },
+    {
+      "id": "RBT_WRONG_ENTRY_LANE",
+      "category": "roundabouts",
+      "type": "law",
+      "title": "Roundabout: wrong approach lane for your exit",
+      "description": "You entered the roundabout in a lane that does not match the exit you took.",
+      "correct_behaviour": "Two-lane roundabout: RIGHT lane for the 1st exit (right turn) or straight on. LEFT lane for straight on, left turn (3rd exit) or U-turn. On three-lane roundabouts the middle lane is for straight on. Always follow the lane arrows when painted.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "UAE driving-test roundabout procedure; federal law on obeying lane markings. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 8, "phase": 1 }
+    },
+    {
+      "id": "RBT_LANE_CHANGE_INSIDE",
+      "category": "roundabouts",
+      "type": "law",
+      "title": "Roundabout: unsafe lane change inside the roundabout",
+      "description": "You changed lanes while circulating without indicating and/or without checking your mirror.",
+      "correct_behaviour": "Avoid changing lanes inside a roundabout. If you must move to the outer lane to exit, check the right mirror, indicate right, check the blind spot and move across only when it is clear.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (lane changes / indicators). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 8, "phase": 1 }
+    },
+    {
+      "id": "RBT_EXIT_FROM_INNER_LANE",
+      "category": "roundabouts",
+      "type": "law",
+      "title": "Roundabout: exiting from the inner lane across the outer lane",
+      "description": "You left the roundabout directly from the inner (left) lane, cutting across the outer lane.",
+      "correct_behaviour": "Move safely to the outer lane (mirror, signal right, blind spot) before your exit, then leave. If you cannot get across safely, go round again.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "UAE driving-test roundabout procedure. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 8, "phase": 1 }
+    },
+    {
+      "id": "PEDESTRIAN_CROSSING",
+      "category": "pedestrians",
+      "type": "law",
+      "title": "Not giving way to pedestrians at a crossing",
+      "description": "You drove over a pedestrian crossing while a pedestrian was crossing or about to cross.",
+      "correct_behaviour": "Slow down approaching zebra crossings. Stop before the crossing whenever someone is on it or waiting to cross, and wait until they have fully crossed your side. At signalised crossings, obey the lights and still let late walkers finish.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 500, "black_points": 6, "impound_days": null,
+        "sources": [
+          { "publisher": "Khaleej Times", "title": "Dh500 fine, 6 black points: UAE police warn motorists about road crossing violations", "url": "https://www.khaleejtimes.com/dh500-fine-6-black-points-uae-police-warn-motorists-about-road-crossing-violations" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Not confirmed."
+      },
+      "source": "Federal traffic law (pedestrian priority at crossings). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 15, "phase": 1 }
+    },
+    {
+      "id": "PEDESTRIAN_TURNING",
+      "category": "pedestrians",
+      "type": "law",
+      "title": "Not giving way to pedestrians when turning",
+      "description": "You turned into a road while pedestrians were crossing it.",
+      "correct_behaviour": "When turning, give way to pedestrians crossing the road you are turning into. Look before you turn, and stop if needed.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (pedestrian priority). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 12, "phase": 2 }
+    },
+    {
+      "id": "JAYWALKER_AWARENESS",
+      "category": "pedestrians",
+      "type": "best_practice",
+      "title": "Hazard: pedestrian in the road",
+      "description": "A pedestrian was in the road ahead (not at a crossing) and you came too close or too fast.",
+      "correct_behaviour": "Pedestrians sometimes cross away from crossings. Scan the pavements, cover the brake and slow down, especially near shops, mosques, bus stops and parked cars.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "NO_SPECIFIC_FINE" },
+      "reported_penalty": null,
+      "source": "Defensive-driving guidance. (Jaywalking itself is an offence for the pedestrian.)",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 4, "phase": 1 }
+    },
+    {
+      "id": "COLLISION_VEHICLE",
+      "category": "accidents",
+      "type": "law",
+      "title": "Collision with another vehicle",
+      "description": "Your car hit another vehicle.",
+      "correct_behaviour": "MINOR collision with no injuries: stop, switch on hazard lights, move both cars to a safe place out of traffic (the hard shoulder or a side road) and report it through the police app or by calling 999. SERIOUS collision or injuries: do not move the injured, make the scene safe, call 999 (police) and 998 (ambulance). Never leave the scene.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal Decree-Law No. 14 of 2024 (accident duties). Penalties depend on the cause and damage. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 25, "phase": 1 }
+    },
+    {
+      "id": "COLLISION_PEDESTRIAN",
+      "category": "accidents",
+      "type": "law",
+      "title": "Hitting a pedestrian",
+      "description": "Your car hit a pedestrian.",
+      "correct_behaviour": "Stop immediately, switch on hazards, make the scene safe, call 998 (ambulance) and 999 (police). Do not move an injured person unless they are in immediate danger. Never leave the scene.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal Decree-Law No. 14 of 2024. Criminal penalties can apply. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 50, "phase": 1 }
+    },
+    {
+      "id": "COLLISION_OBJECT",
+      "category": "accidents",
+      "type": "best_practice",
+      "title": "Hitting a kerb, barrier or building",
+      "description": "Your car hit a fixed object.",
+      "correct_behaviour": "Slow down and plan your path. After any impact: stop safely, hazards on, check for damage, and report damage to public property to the police.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (damage to public property must be reported). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 10, "phase": 1 }
+    },
+    {
+      "id": "HAZARD_LIGHTS_MOVING",
+      "category": "behaviour",
+      "type": "law",
+      "title": "Hazard lights on while driving",
+      "description": "You drove with the hazard lights on. Other drivers cannot see your turn signals and may think you have stopped.",
+      "correct_behaviour": "Use hazard lights only when stationary as a hazard (breakdown, accident) or briefly to warn of a sudden hazard ahead. In fog use your low-beam headlights and slow down. Do NOT drive with hazards on.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 500, "black_points": 4, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "UAE fog alert: 5 weather-related traffic fines every motorist must know", "url": "https://gulfnews.com/living-in-uae/transport/uae-fog-alert-5-weather-related-traffic-fines-every-motorist-must-know-1.500305005" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Not confirmed."
+      },
+      "source": "Federal traffic law. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 4, "phase": 1 }
+    },
+    {
+      "id": "HEADLIGHTS_OFF",
+      "category": "weather",
+      "type": "law",
+      "title": "No headlights at night or in fog",
+      "description": "You drove at night or in low visibility without your headlights on.",
+      "correct_behaviour": "Switch on low-beam headlights from sunset to sunrise and whenever visibility is reduced (fog, sand, heavy rain). Use high beam only on unlit roads with no one ahead or oncoming.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 500, "black_points": 4, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "UAE fog alert: 5 weather-related traffic fines every motorist must know", "url": "https://gulfnews.com/living-in-uae/transport/uae-fog-alert-5-weather-related-traffic-fines-every-motorist-must-know-1.500305005" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Not confirmed."
+      },
+      "source": "Federal traffic law. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 6, "phase": 4 }
+    },
+    {
+      "id": "SEATBELT",
+      "category": "pre_drive",
+      "type": "law",
+      "title": "Not wearing a seatbelt",
+      "description": "You started driving without confirming that you (and every passenger) wear a seatbelt.",
+      "correct_behaviour": "Fasten your seatbelt before moving off and make sure every passenger, front AND rear, is belted. The driver is responsible.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 400, "black_points": 4, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "UAE Traffic Law changes: Eight key fines and rules drivers must know", "url": "https://gulfnews.com/living-in-uae/transport/new-uae-traffic-law-starts-tomorrow-eight-key-fines-and-rules-drivers-must-know-1.500075348" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Not confirmed."
+      },
+      "source": "Federal Decree-Law No. 14 of 2024. Verify on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 10, "phase": 1 }
+    },
+    {
+      "id": "CHILD_SEAT",
+      "category": "pre_drive",
+      "type": "law",
+      "title": "Child not in a child seat / child in the front seat",
+      "description": "A young child travelled without a suitable child seat, or in the front seat.",
+      "correct_behaviour": "Young children must travel in an approved child seat in the back. Check the current age/height rules with Abu Dhabi Police.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law (child safety). Age limits and penalties: VERIFY on Abu Dhabi Police / MOI.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 10, "phase": 1 }
+    },
+    {
+      "id": "PHONE_USE",
+      "category": "pre_drive",
+      "type": "law",
+      "title": "Using a mobile phone while driving",
+      "description": "Holding or using a phone while driving (calls, messages, maps).",
+      "correct_behaviour": "Put the phone in a fixed holder, set navigation before you leave, and switch on 'do not disturb'. Never hold the phone while driving.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 800, "black_points": 4, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "All the traffic fines in the UAE that you should be aware of", "url": "https://gulfnews.com/living-in-uae/safety-security/all-the-traffic-fines-in-the-uae-that-you-should-be-aware-of-1.1612353754762" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Not confirmed."
+      },
+      "source": "Federal traffic law (distracted driving). Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 10, "phase": 1 }
+    },
+    {
+      "id": "PRE_DRIVE_ADJUST",
+      "category": "pre_drive",
+      "type": "best_practice",
+      "title": "Seat, mirrors and vehicle checks",
+      "description": "You started without adjusting the seat and mirrors or checking fuel and tyres.",
+      "correct_behaviour": "Before driving: adjust the seat and head restraint, set all three mirrors, check fuel and tyre pressure (heat in summer increases blowout risk), and make sure the lights work.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "NO_SPECIFIC_FINE" },
+      "reported_penalty": null,
+      "source": "UAE driving-test guidance. (Driving an unroadworthy vehicle can be an offence: VERIFY.)",
+      "last_verified": null,
+      "training": { "severity": "advice", "score_deduction": 2, "phase": 1 }
+    },
+    {
+      "id": "SCHOOL_BUS_STOP_ARM",
+      "category": "pedestrians",
+      "type": "law",
+      "title": "Not stopping for a school bus stop arm",
+      "description": "You passed a school bus that had stopped with its STOP arm extended.",
+      "correct_behaviour": "When a school bus extends its STOP arm, stop and wait at a safe distance (reported as at least 5 m, VERIFY) until the arm is folded and the children are safe. This applies in both directions on undivided roads.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 1000, "black_points": 10, "impound_days": null,
+        "sources": [
+          { "publisher": "Khaleej Times", "title": "Dh1,000 fine, 10 black points for ignoring school bus stop signs", "url": "https://www.khaleejtimes.com/uae/transport/dh1000-fine-10-black-points-for-ignoring-school-bus-stop-signs" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Not confirmed."
+      },
+      "source": "Federal traffic law. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 20, "phase": 3 }
+    },
+    {
+      "id": "EMERGENCY_VEHICLE",
+      "category": "emergency",
+      "type": "law",
+      "title": "Not giving way to an emergency vehicle",
+      "description": "An ambulance, police car or civil-defence vehicle with sirens was behind you and you did not move out of its way.",
+      "correct_behaviour": "Stay calm, indicate RIGHT and move to the right as soon as it is safe, slow down or stop to let it pass. Never brake suddenly in front of it and never follow it closely.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": null, "black_points": null, "impound_days": null,
+        "sources": [
+          { "publisher": "Khaleej Times", "title": "Dubai traffic fines and black points: complete list", "url": "https://khaleejtimes.com/uae/dubai-traffic-fines-and-black-points-complete-list" },
+          { "publisher": "Gulf News", "title": "All 139 UAE traffic violations, fines and black points", "url": "https://gulfnews.com/guides/life/community/all-uae-traffic-violations-fines-and-black-points-1.1546486" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Conflicting press reports: AED 3,000 + 6 black points + 30 days impound (Dubai list) vs AED 1,000 + 6 black points (older list). Left blank until verified."
+      },
+      "source": "Federal traffic law. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 20, "phase": 2 }
+    },
+    {
+      "id": "HORN_MISUSE",
+      "category": "behaviour",
+      "type": "law",
+      "title": "Using the horn unnecessarily",
+      "description": "You used the horn to express impatience or in a quiet zone.",
+      "correct_behaviour": "Use the horn only to warn of danger. Never use it out of impatience, near hospitals or mosques, or late at night.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": null, "black_points": null, "impound_days": null,
+        "sources": [
+          { "publisher": "Khaleej Times", "title": "Dubai traffic fines and black points: complete list", "url": "https://khaleejtimes.com/uae/dubai-traffic-fines-and-black-points-complete-list" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Figures conflict between lists (different amounts for 'horn in prohibited areas' vs 'disturbing horn'). Left blank until verified."
+      },
+      "source": "Federal traffic law. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 2, "phase": 4 }
+    },
+    {
+      "id": "LITTERING",
+      "category": "behaviour",
+      "type": "law",
+      "title": "Throwing litter from the vehicle",
+      "description": "Throwing waste out of the car window.",
+      "correct_behaviour": "Keep a bag in the car and dispose of rubbish properly.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": null, "black_points": null, "impound_days": null,
+        "sources": [
+          { "publisher": "Khaleej Times", "title": "Dubai traffic fines and black points: complete list", "url": "https://khaleejtimes.com/uae/dubai-traffic-fines-and-black-points-complete-list" }
+        ],
+        "checked": "2026-12-13",
+        "note": "A Dubai list reported AED 1,000 + 6 black points, while an older federal table showed a much lower amount. Left blank until verified for Abu Dhabi."
+      },
+      "source": "Federal traffic law / Abu Dhabi public-hygiene rules. Verify.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 3, "phase": 4 }
+    },
+    {
+      "id": "ENTERING_ROAD_DANGEROUSLY",
+      "category": "junctions",
+      "type": "law",
+      "title": "Entering a road dangerously",
+      "description": "Pulling out into traffic (from a side road, car park, petrol station or kerb) in a way that forces others to brake or swerve.",
+      "correct_behaviour": "Stop, look right-left-right (traffic comes from the left first), indicate, and only pull out when there is a gap large enough that nobody has to brake.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": {
+        "fine_aed": 600, "black_points": 6, "impound_days": null,
+        "sources": [
+          { "publisher": "Gulf News", "title": "All the traffic fines in the UAE that you should be aware of", "url": "https://gulfnews.com/living-in-uae/safety-security/all-the-traffic-fines-in-the-uae-that-you-should-be-aware-of-1.1612353754762" }
+        ],
+        "checked": "2026-12-13",
+        "note": "Press-reported. Not confirmed."
+      },
+      "source": "Federal traffic violations schedule. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "major", "score_deduction": 10, "phase": 3 }
+    },
+    {
+      "id": "REVERSING_ON_HIGHWAY",
+      "category": "lanes",
+      "type": "law",
+      "title": "Reversing or cutting across lanes after missing an exit",
+      "description": "You reversed, stopped or cut across several lanes to reach an exit you were about to miss.",
+      "correct_behaviour": "If you miss your exit, carry on calmly to the next exit and turn around there. Never reverse, stop or cut across lanes or the gore area.",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "severe", "score_deduction": 20, "phase": 2 }
+    },
+    {
+      "id": "STOPPING_ON_ROAD",
+      "category": "behaviour",
+      "type": "law",
+      "title": "Stopping in the road for no reason",
+      "description": "You stopped in a traffic lane where stopping is not allowed (for example to drop someone off or to look at an accident).",
+      "correct_behaviour": "Only stop where it is allowed and safe: in a parking bay, lay-by or side road. Do not slow down to look at accidents ('rubbernecking').",
+      "penalty": { "fine_aed": null, "black_points": null, "impound_days": null, "status": "VERIFY" },
+      "reported_penalty": null,
+      "source": "Federal traffic law. Verify on Abu Dhabi Police.",
+      "last_verified": null,
+      "training": { "severity": "minor", "score_deduction": 4, "phase": 3 }
+    }
+  ]
+}
