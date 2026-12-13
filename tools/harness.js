@@ -51,6 +51,7 @@ window.__T = (() => {
     ap.horn = false;
     S.startDrive(cl);
     S.traffic.vehicles = []; S.traffic.target = 0; // empty roads unless a test adds traffic
+    S.traffic.nextEmergencyAt = Infinity;           // no random ambulances: tests add one with spawnEmergency()
     S.peds.list = []; S.peds.count = 0;
   }
   function place(laneId, s) {

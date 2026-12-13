@@ -6,8 +6,10 @@ import { vehicleGeometry, lampLayout, VEHICLE_SPECS, CAR_COLOURS } from '../vehi
 import { PROFILES, pickProfile, range } from './driverProfiles.js';
 import { makeRng, dist, rightOf, dirToHeading, clamp, smoothstep, ringAngleOf, ringPoint, DEG } from '../core/math2d.js';
 
-const TYPES = ['sedan', 'suv', 'taxi', 'bus'];
-const TYPE_W = [0.52, 0.27, 0.15, 0.06];
+const TYPES = ['sedan', 'suv', 'taxi', 'bus', 'ambulance'];
+const TYPE_W = [0.52, 0.27, 0.15, 0.06, 0]; // ambulances are only created by spawnEmergency()
+// emergency vehicle driver: faster, keeps left, signals, short headway
+const EMERGENCY_PROFILE = { label: 'Ambulance (emergency)', speed: [1.18, 1.22], headway: [0.9, 1.0], indicates: 1, laneChangeTime: [1.6, 2.0], laneGap: 6, amberGo: 1, overtake: 1, prefersLeft: true };
 const OPP = { N: 'S', S: 'N', E: 'W', W: 'E' };
 const A_MAX = 1.7, B_COMF = 2.3, S0 = 2.2, A_LAT = 2.6;
 
@@ -36,6 +38,8 @@ export class TrafficManager {
     this.player = null; // set each frame: {x,z,yaw,v,dir,halfLen,halfW,path,s}
     this.pedestrians = null;
     this.time = 0;
+    this.emergencyEnabled = opts.emergency ?? true;
+    this.nextEmergencyAt = opts.firstEmergencyAt ?? 75;
     this._buildRendering(Math.max(4, this.target + 4));
     this._spawnInitial();
   }
@@ -51,8 +55,8 @@ export class TrafficManager {
       this.scene.add(im); this.meshes[t] = im;
     }
     const lampGeo = new THREE.BoxGeometry(0.2, 0.11, 0.05);
-    this.lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), cap * 6);
-    this.lamps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 18), 3);
+    this.lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), cap * 8);
+    this.lamps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 24), 3);
     this.lamps.count = 0; this.lamps.frustumCulled = false;
     this.scene.add(this.lamps);
     this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color();
@@ -81,11 +85,13 @@ export class TrafficManager {
   _makeVehicle(type, lane, s) {
     const rng = this.rng;
     const spec = VEHICLE_SPECS[type];
-    const profileKey = type === 'bus' ? 'normal' : pickProfile(rng);
-    const prof = PROFILES[profileKey];
+    const emergency = type === 'ambulance';
+    const profileKey = type === 'bus' ? 'normal' : emergency ? 'emergency' : pickProfile(rng);
+    const prof = emergency ? EMERGENCY_PROFILE : PROFILES[profileKey];
     const v = {
       id: nextId++, type, spec, halfLen: spec.length / 2, halfW: spec.width / 2,
-      color: type === 'taxi' ? 0xd8d8d8 : type === 'bus' ? 0xf0f0f0 : CAR_COLOURS[Math.floor(rng() * CAR_COLOURS.length)],
+      color: type === 'taxi' ? 0xd8d8d8 : type === 'bus' || emergency ? 0xf4f4f4 : CAR_COLOURS[Math.floor(rng() * CAR_COLOURS.length)],
+      emergency, born: this.time, blockedT: 0,
       profileKey, prof, speedF: range(rng, prof.speed) * (type === 'bus' ? 0.85 : 1), headway: range(rng, prof.headway),
       path: lane, s, v: 0, lat: 0, latStart: 0, lcT: 0, lcDur: 1, lcPending: null, prevLat: 0,
       route: null, indicator: 'off', blinkT: rng(), stopWait: 0, cleared: null, committed: false, amberGo: null,
@@ -112,6 +118,28 @@ export class TrafficManager {
     v.willIndicate = this.rng() < v.prof.indicates;
     v.cleared = null; v.committed = false; v.amberGo = null; v.stopWait = 0;
   }
+
+  // ---------------------------------------------------------------------------- emergency vehicles
+  // An ambulance with lights and siren appears behind the player from time to time (handbook §1.5.1:
+  // slow down, move to the right, stop if necessary). Only on multi-lane roads, in the player's lane.
+  spawnEmergency(lane, s) {
+    for (const o of this.vehicles) if (o.path === lane && Math.abs(o.s - s) < 12) o.remove = true;
+    const amb = this._makeVehicle('ambulance', lane, s);
+    amb.v = Math.min(lane.limit / 3.6, 14);
+    this.vehicles.push(amb);
+    return amb;
+  }
+  _emergencyTick() {
+    const P = this.player;
+    if (!this.emergencyEnabled || !P || !P.path) return;
+    if (this.vehicles.some((v) => v.emergency)) return;
+    if (this.time < this.nextEmergencyAt) return;
+    const lane = P.path;
+    if (lane.kind !== 'lane' || lane.count < 2 || P.s < 75 || lane.poly.length - P.s < 45 || Math.abs(P.v) < 6) return;
+    this.spawnEmergency(lane, P.s - 62);
+    this.nextEmergencyAt = this.time + 170 + this.rng() * 90;
+  }
+  emergencyNear(x, z) { let best = null; for (const v of this.vehicles) if (v.emergency) { const d = Math.hypot(v.x - x, v.z - z); if (!best || d < best.d) best = { v, d }; } return best; }
 
   // ---------------------------------------------------------------------------- helpers
   _others() {
@@ -297,9 +325,11 @@ export class TrafficManager {
     // respawn stuck or missing vehicles away from the player
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const v = this.vehicles[i];
-      if ((v.stuck > 50 || v.remove) && (!this.player || dist(v, this.player) > 70)) this.vehicles.splice(i, 1);
+      if (v.emergency && (time - v.born > 100 || (this.player && dist(v, this.player) > 220))) v.remove = true;
+      if ((v.stuck > 50 || v.remove) && (!this.player || dist(v, this.player) > 70 || (v.emergency && v.remove))) this.vehicles.splice(i, 1);
     }
     if (this.vehicles.length < this.target && this.rng() < dt * 2) this._trySpawn(false);
+    this._emergencyTick();
     this._render(dt);
   }
 
@@ -391,7 +421,20 @@ export class TrafficManager {
     v.leaderGap = gap;
 
     // ---- rules at the end of the current lane ----
-    if (path.kind === 'lane') {
+    if (v.emergency) {
+      // an emergency vehicle with lights and siren may pass red lights and give-way lines, but slowly and
+      // carefully (it still stops for pedestrians on crossings)
+      if (path.kind === 'lane') {
+        const node = path.to; const dLine = L - v.s - v.halfLen - 0.3;
+        const careful = node && (node.type === 'signal' || node.type === 'uncontrolled' || node.type === 'roundabout' || (node.type === 'tjunction' && path.toArm && path.toArm.name === node.minorArm));
+        if (careful && dLine < 30) v0 = Math.min(v0, 6.5);
+        for (const c of path.crossings) this._crossingCheck(v, c.crossing, c.s - v.s, stopAt);
+      } else {
+        v.committed = true; v0 = Math.min(v0, 8);
+        const out = path.outLane;
+        if (out) for (const c of out.crossings) this._crossingCheck(v, c.crossing, L - v.s + c.s, stopAt);
+      }
+    } else if (path.kind === 'lane') {
       const node = path.to, arm = path.toArm;
       const dLine = L - v.s - v.halfLen - 0.3;
       const route = v.route && v.route.inLane === path ? v.route : null;
@@ -478,6 +521,9 @@ export class TrafficManager {
     v.waitLegit = /light|STOP|give way|roundabout|oncoming|pedestrian|box|player/.test(reason) || (reason === 'vehicle' && this._queueLegit(v, leader));
     if (v.v < 0.2 && !v.waitLegit) v.stuck += dt; else v.stuck = Math.max(0, v.stuck - dt * 2);
     if (v.stuck > 12 && v.ghost <= 0) v.ghost = 3.5;
+    if (v.emergency) {
+      v.blockedT = (reason === 'vehicle' || reason === 'player') && gap < 25 && v.v < 6 ? v.blockedT + dt : Math.max(0, v.blockedT - dt);
+    }
 
     // ---- lane changes ----
     if (path.kind === 'lane') this._laneChangeLogic(v, dt, gap, vl, v0);
@@ -538,12 +584,18 @@ export class TrafficManager {
     }
     if (v.s > sf) { v.lcPending = null; return; }
     let want = 0, why = '';
-    if (v.route && v.route.inLane.siblings === sibs && v.route.inLane !== lane) { want = Math.sign(v.route.inLane.index - lane.index); why = 'route'; }
+    const emBehind = !v.emergency && this.vehicles.some((o) => o.emergency && o.path === lane && o.s < v.s && v.s - o.s < 70);
+    if (v.emergency) {
+      // keep to the left lane; if the vehicle ahead will not move over for a long time, pass on the right
+      if (v.blockedT > 9 && lane.index > 0 && gap < 30) { want = -1; why = 'pass'; }
+      else if (lane.index < sibs.length - 1 && v.blockedT <= 9) { want = 1; why = 'left'; }
+    } else if (emBehind && lane.index > 0) { want = -1; why = 'emergency'; }
+    else if (v.route && v.route.inLane.siblings === sibs && v.route.inLane !== lane) { want = Math.sign(v.route.inLane.index - lane.index); why = 'route'; }
     else if (v.prof.prefersLeft && lane.index < sibs.length - 1) { want = 1; why = 'left'; }
     else if (gap < 35 && vl < v0 * 0.75 && v.prof.overtake > 0 && lane.index < sibs.length - 1 && this.rng() < v.prof.overtake * dt) { want = 1; why = 'overtake'; }
     else if (!v.prof.prefersLeft && lane.index > 0 && gap > 50 && this.rng() < 0.12 * dt && (!v.route || v.route.inLane.index < lane.index || v.route.inLane.siblings !== sibs)) { want = -1; why = 'keep right'; }
     else if (v.prof.randomLaneChange && this.rng() < v.prof.randomLaneChange * dt) { want = this.rng() < 0.5 ? -1 : 1; why = 'random'; }
-    if (want && why !== 'route' && v.v < 2) want = 0; // no optional lane changes from a standstill
+    if (want && why !== 'route' && why !== 'emergency' && v.v < 2) want = 0; // no optional lane changes from a standstill
     if (!want) {
       // route lane unreachable -> follow own lane instead
       if (v.route && v.route.inLane !== lane && v.s > sf - 15 && lane.next.length) { v.route = lane.next[Math.floor(this.rng() * lane.next.length)]; }
@@ -637,10 +689,16 @@ export class TrafficManager {
       const lOn = blink && (v.indicator === 'left' || v.indicator === 'hazard');
       const rOn = blink && (v.indicator === 'right' || v.indicator === 'hazard');
       const cs = Math.cos(v.yaw), sn = Math.sin(v.yaw);
-      const put = (lp, hex) => {
+      const put = (lp, hex, sc = scl) => {
         pos.set(v.x + lp[0] * cs + lp[2] * sn, lp[1], v.z - lp[0] * sn + lp[2] * cs);
-        m4.compose(pos, q, scl); this.lamps.setMatrixAt(li, m4); col.setHex(hex); this.lamps.setColorAt(li, col); li++;
+        m4.compose(pos, q, sc); this.lamps.setMatrixAt(li, m4); col.setHex(hex); this.lamps.setColorAt(li, col); li++;
       };
+      if (v.emergency && L.barL) {
+        // flashing light bar: red and blue alternate
+        const ph = (this.time * 2.6 + v.id * 0.13) % 1, a = ph < 0.5;
+        this._barS = this._barS || new THREE.Vector3(2.25, 1.35, 6.2);
+        put(L.barL, a ? 0xff2020 : 0x3a0606, this._barS); put(L.barR, a ? 0x101830 : 0x2050ff, this._barS);
+      }
       put(L.indFL, lOn ? 0xffa000 : 0x3a3a3a); put(L.indRL, lOn ? 0xffa000 : 0x3a2a10);
       put(L.indFR, rOn ? 0xffa000 : 0x3a3a3a); put(L.indRR, rOn ? 0xffa000 : 0x3a2a10);
       put(L.brakeL, v.braking ? 0xff1a1a : 0x4a0808); put(L.brakeR, v.braking ? 0xff1a1a : 0x4a0808);

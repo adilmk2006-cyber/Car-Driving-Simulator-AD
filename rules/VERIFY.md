@@ -11,6 +11,15 @@ separate penalty blocks:
 When this file was written, the official sites could not be reached from the build environment. As a
 result, **every official field is `null` / `VERIFY`**.
 
+### The EDC handbook is not a penalty source
+
+Since Phase 2 the rules text follows the **Emirates Driving Company Light Vehicle Handbook v1.3**. Each
+rule's `handbook` entry gives the section and the point it teaches. The handbook explains rules and safe
+practice but lists **no fines or black points**. It was therefore not used to fill in any `penalty`
+field. The new Phase 2 rules (for example FAIL_GIVE_WAY_LEFT, NO_ENTRY, STOP_NEAR_JUNCTION,
+UNSAFE_OVERTAKE) are `null` + `VERIFY` like the rest. Rules that are safe practice rather than a listed
+offence (for example FOLLOWING_DISTANCE) are marked `NO_SPECIFIC_FINE`.
+
 ## Accepted official sources
 
 Fill in `penalty` **only** from one of these:

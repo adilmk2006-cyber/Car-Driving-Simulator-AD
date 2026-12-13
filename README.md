@@ -9,6 +9,8 @@ broke** and **the correct action**, with a top-down replay of the last 10 second
 - All rules, limits, fines and black points live in [`rules/uae_rules.json`](rules/uae_rules.json).
   Official fines/points are only filled in when confirmed from an official source; everything else is
   `null` + `"VERIFY"`. See [`rules/VERIFY.md`](rules/VERIFY.md).
+- Rules, road signs, markings and lessons follow the **Emirates Driving Company (EDC) Light Vehicle
+  Handbook v1.3**. Each rule cites the handbook section it comes from.
 
 > Training tool only, not legal advice. Always follow the current law, road signs and police instructions.
 
@@ -53,7 +55,76 @@ Mirror and shoulder checks are **tracked**: changing lane, turning or pulling aw
 right mirror (and the blind spot for lane changes) is flagged. The dashboard lights show which checks
 you made in the last few seconds.
 
-## Phase 1: what is in this build
+## Phase 2: handbook update (this build)
+
+Everything below was added or changed after reading the EDC Light Vehicle Handbook v1.3 (115 pages).
+The handbook teaches rules and safe practice; it contains **no fines or black points**, so no penalty
+figure was taken from it (see [About fines and black points](#about-fines-and-black-points)).
+
+**Learn (new main-menu section)**
+- **Lessons**: 39 short, plain-English lessons in 7 chapters, each linked to its handbook section, the
+  signs involved and the rules the game checks. Two include calculators: the three-second gap and
+  the stopping distance.
+- **Road signs**: 168 signs drawn from the handbook (warning, prohibitive, mandatory, information,
+  supplementary, temporary), with search and a detail page for each sign.
+- **Road markings**: 30 markings (handbook 600-634) with pictures.
+- **Quizzes**: a road-sign quiz and a rules quiz (48 questions with explanations). Answer with 1-4 or
+  the mouse. Best scores are saved.
+
+**Easier to read and understand**
+- **Text size** setting (normal / large / extra large); large is the default.
+- **Stop and explain my mistakes**: by default a serious mistake pauses the drive. A big card then
+  shows what happened, the rule, the handbook point and what to do instead, with Replay and Continue.
+  Set it to Off for messages only, or to All for every mistake.
+- Messages show the matching road sign or an icon, plus an **Explain more** button that opens the
+  lesson for that rule.
+- **Road signs you pass** appear at the top left with their meaning (can be turned off).
+- Coach tips for roundabout lanes, junctions with no signs, one-way streets, school zones, speed humps,
+  zebra crossings, overtaking and the three-second rule.
+
+**New neighbourhood (south-west of the map)**
+- A **crossroads with no signs or lights** (Al Falah / Al Yasmin): give way to traffic from your
+  **left** (left-hand rule). Turning left, also give way to oncoming traffic.
+- **One-way streets** with No Entry signs at the wrong end.
+- A **school** with a school-zone road, zebra crossing with flashing amber beacons and No Horn signs.
+- **Speed humps** with yellow warning lines, warning signs and a real bump when you drive over them.
+- **Banned turns** (No Left Turn, No U-Turn) at one junction.
+- **No-stopping** streets (yellow kerb line and signs).
+- More road signs placed where the handbook says they belong: warning signs before hazards,
+  countdown markers before the roundabout, priority-road signs and others.
+
+**Roundabouts follow handbook §2.2.3**
+- Keep your lane all the way round. The right lane is for the 1st exit or straight on; the left lane is
+  for straight on, left or a U-turn.
+- Leaving from the inner lane, you exit into the **left lane** of the exit road. Before you leave,
+  signal right, check the right mirror and over your right shoulder, and give way to the outer lane.
+- The AI traffic drives the same way.
+
+**Emergency vehicles**
+- Now and then an **ambulance with siren and flashing lights** comes up behind you on a two-lane road.
+  You hear the siren, see it in the mirror, on the minimap and in a flashing HUD box.
+- Move to the right lane (signal, mirror, blind spot) and let it pass. If you stay in front of it in its
+  lane for 6 seconds, you get *Not giving way to an emergency vehicle*. AI drivers move over for it too.
+- It can be turned off in Settings.
+
+**New checks (now about 60)**
+- Left-hand rule at unmarked junctions; entering such a junction too fast.
+- No Entry (wrong way into a one-way street); banned turns.
+- Stopping within 15 m of a junction or crossing, in a no-stopping street, or in the traffic lane.
+- Speed humps taken too fast.
+- Overtaking: in a prohibited place (solid line, near a junction or crossing), with oncoming traffic
+  too close, or past a car that has stopped for pedestrians.
+- Following distance now uses the **three-second rule** (the HUD gap turns green at 3 s).
+- Horn: near a school, or held for a long time without danger.
+- Pulling out of the car park into a gap that is too small.
+- Roundabout: changing lanes inside it; leaving from the inner lane without checking right or
+  without giving way to the outer lane.
+- Not giving way to an emergency vehicle.
+
+**Not in this build yet**: night driving and weather, Scenario Training and Hazard Perception
+(the menu shows them as "coming"), the highway, desert road and tunnel.
+
+## Phase 1: what was in the first build
 
 - **Car**: bicycle-model physics with weight transfer, tyre grip, automatic gearbox with Drive/Reverse,
   auto-hold, handbrake, speed-sensitive keyboard steering, analog gamepad steering.
@@ -71,7 +142,7 @@ you made in the last few seconds.
   braking, no indicators, red-light runners, sudden lane changes.
 - **Pedestrians** on pavements; they wait for the green man at signals and use zebra crossings. Some
   jaywalk.
-- **Rules engine**: about 40 checks run live, including:
+- **Rules engine**: about 40 checks ran live in Phase 1 (about 60 now), including:
   - speeding with **no buffer** (Abu Dhabi), red light, amber;
   - STOP sign full stop, give way at junctions and roundabouts;
   - roundabout lane choice, inner-lane exit, roundabout indicators;
@@ -91,9 +162,9 @@ you made in the last few seconds.
   - toast duration, coach tips, positive feedback;
   - whether to show press-reported penalties.
 
-Scenario Training, Sign Quiz and Hazard Perception come in **Phase 3**: the menu shows them as
-"coming". Later phases add the highway, school zone, desert road, tunnel/bridge, the full sign set,
-weather and night driving.
+Scenario Training and Hazard Perception come in **Phase 3**: the menu shows them as "coming". Later
+phases add the highway, desert road, tunnel/bridge, weather and night driving. (The school zone, the
+full sign set and the sign quiz arrived in Phase 2.)
 
 ### About fines and black points
 
@@ -108,12 +179,14 @@ can hide those figures in Settings. To fill in confirmed values, follow [`rules/
 ```
 index.html, main.js       entry point and game loop
 core/                     maths, input (keyboard/mouse/gamepad), cameras, collisions, recorder, audio, settings
-world/                    map data, road network (lanes, junctions, roundabout), road meshes, signals, signs, scenery
+world/                    map data, road network (lanes, junctions, roundabout, humps), road meshes, signals,
+                          sign catalogue (signCatalog.js: every handbook sign, drawn in code), sign placement, scenery
 vehicles/                 car physics, player car, cockpit + mirrors, car models
 ai-traffic/               AI drivers (IDM car-following + rules), driver profiles, pedestrians
 rules/                    uae_rules.json (all rules/limits/penalties), rules database, rules engine
 scenarios/                Phase 3 training scenarios (JSON); schema notes in scenarios/README.md
-ui/                       HUD, minimap, toasts, replay viewer, menus, end-of-drive report
+ui/                       HUD, minimap, toasts, replay viewer, menus, end-of-drive report,
+                          Learn section (learn.js, learnContent.js: lessons, quizzes; markingsArt.js: markings)
 tools/                    optional headless test scripts (Node + Playwright)
 lib/three/                vendored Three.js (MIT licence)
 ```

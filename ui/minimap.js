@@ -32,7 +32,7 @@ export class Minimap {
     for (const v of traffic.vehicles) {
       if (Math.abs(v.x - player.x) > 150 || Math.abs(v.z - player.z) > 150) continue;
       ctx.save(); ctx.translate(v.x, v.z); ctx.rotate(-v.yaw);
-      ctx.fillStyle = v.crashed > 0 ? '#ff6b6b' : '#e8eef7';
+      ctx.fillStyle = v.crashed > 0 ? '#ff6b6b' : v.emergency ? ((performance.now() / 350 | 0) % 2 ? '#ff3030' : '#3a7bff') : '#e8eef7';
       ctx.fillRect(-v.halfW, -v.halfLen, v.halfW * 2, v.halfLen * 2);
       ctx.restore();
     }

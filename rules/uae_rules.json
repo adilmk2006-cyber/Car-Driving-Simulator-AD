@@ -87,7 +87,8 @@
       0,
       6
     ],
-    "rbt_exit_check_window_seconds": 6
+    "rbt_exit_check_window_seconds": 6,
+    "emergency_block_seconds": 6
   },
   "rules": [
     {

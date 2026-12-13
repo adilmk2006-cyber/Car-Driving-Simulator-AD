@@ -62,7 +62,8 @@ export const VEHICLE_SPECS = {
   suv: { length: 4.85, width: 1.95, height: 1.78, wheelbase: 2.85 },
   taxi: { length: 4.7, width: 1.82, height: 1.6, wheelbase: 2.75 },
   bus: { length: 12, width: 2.55, height: 3.2, wheelbase: 6.2 },
-  truck: { length: 9.5, width: 2.5, height: 3.4, wheelbase: 5.2 }
+  truck: { length: 9.5, width: 2.5, height: 3.4, wheelbase: 5.2 },
+  ambulance: { length: 5.9, width: 2.05, height: 2.55, wheelbase: 3.5 }
 };
 
 function sedan(b, opts = {}) {
@@ -109,6 +110,24 @@ function truck(b) {
   for (const [x, z] of [[-1.1, -3.6], [1.1, -3.6], [-1.1, 2.4], [1.1, 2.4], [-1.1, 3.6], [1.1, 3.6]]) b.wheel(x, z, 0.52, 0.32);
 }
 
+// emergency ambulance: white van body, red side band, light bar (its lamps flash red/blue via the traffic lamps)
+const AMB_RED = [0.86, 0.1, 0.12], AMB_BLUE = [0.1, 0.25, 0.8];
+function ambulance(b) {
+  const L = 2.95, W = 1.02;
+  b.taper(0.35, 0.95, W, [-L, L], W, [-L + 0.05, L], PAINT);
+  b.taper(0.95, 1.15, W + 0.01, [-L + 0.05, L], W + 0.01, [-L + 0.15, L], AMB_RED);      // red side band
+  b.taper(1.15, 2.45, W, [-L + 0.15, L], W - 0.04, [-L + 0.55, L - 0.05], PAINT);
+  b.box(0, 1.75, -L + 0.33, 1.7, 0.55, 0.3, GLASS);                                         // windscreen
+  b.box(-W + 0.01, 1.75, -L + 1.05, 0.04, 0.5, 0.9, GLASS); b.box(W - 0.01, 1.75, -L + 1.05, 0.04, 0.5, 0.9, GLASS);
+  b.box(0, 2.53, -L + 0.75, 1.4, 0.16, 0.32, TRIM);                                        // light bar base
+  b.box(-0.45, 2.66, -L + 0.75, 0.42, 0.12, 0.28, AMB_RED); b.box(0.45, 2.66, -L + 0.75, 0.42, 0.12, 0.28, AMB_BLUE);
+  b.box(0, 1.55, L + 0.01, 1.2, 0.5, 0.04, AMB_RED);                                        // rear cross
+  b.box(0, 0.5, -L - 0.03, 1.95, 0.26, 0.12, TRIM); b.box(0, 0.5, L + 0.03, 1.95, 0.26, 0.12, TRIM);
+  b.box(-0.7, 0.85, -L + 0.02, 0.4, 0.14, 0.08, HEAD); b.box(0.7, 0.85, -L + 0.02, 0.4, 0.14, 0.08, HEAD);
+  b.box(-0.8, 1.0, L - 0.01, 0.25, 0.3, 0.08, TAIL); b.box(0.8, 1.0, L - 0.01, 0.25, 0.3, 0.08, TAIL);
+  for (const [x, z] of [[-0.88, -1.75], [0.88, -1.75], [-0.88, 1.75], [0.88, 1.75]]) b.wheel(x, z, 0.4, 0.28);
+}
+
 const geoCache = new Map();
 export function vehicleGeometry(type) {
   if (geoCache.has(type)) return geoCache.get(type);
@@ -118,6 +137,7 @@ export function vehicleGeometry(type) {
   else if (type === 'suv') suv(b);
   else if (type === 'bus') bus(b);
   else if (type === 'truck') truck(b);
+  else if (type === 'ambulance') ambulance(b);
   else sedan(b);
   const g = b.geometry();
   geoCache.set(type, g);
@@ -131,7 +151,9 @@ export function lampLayout(type) {
   return {
     indFL: [-hw, y - 0.05, -hl], indFR: [hw, y - 0.05, -hl],
     indRL: [-hw, y + 0.1, hl], indRR: [hw, y + 0.1, hl],
-    brakeL: [-hw + 0.25, y, hl], brakeR: [hw - 0.25, y, hl]
+    brakeL: [-hw + 0.25, y, hl], brakeR: [hw - 0.25, y, hl],
+    // roof light bar (used by emergency vehicles)
+    barL: [-0.45, s.height + 0.13, -s.length / 2 + 0.75], barR: [0.45, s.height + 0.13, -s.length / 2 + 0.75]
   };
 }
 

@@ -23,7 +23,8 @@ const EXPECT = {
   stop_on_road: ['STOPPING_ON_ROAD'], stop_near_crossing: ['STOP_NEAR_JUNCTION'], stop_no_stopping: ['NO_STOPPING_ZONE'],
   overtake_good: [], overtake_oncoming: ['UNSAFE_OVERTAKE'], overtake_near_junction: ['OVERTAKE_PROHIBITED_PLACE'],
   enter_from_carpark: ['ENTERING_ROAD_DANGEROUSLY'], horn_long: ['HORN_MISUSE'], horn_school: ['HORN_MISUSE'],
-  overtake_stopped_for_ped: ['OVERTAKE_STOPPED_FOR_PEDESTRIAN']
+  overtake_stopped_for_ped: ['OVERTAKE_STOPPED_FOR_PEDESTRIAN'],
+  emergency_block: ['EMERGENCY_VEHICLE'], emergency_give_way: []
 };
 const scenarios = {
   clean_straight: async (T) => { T.start(); T.place('nahda_ww:AB:0', 20); T.setRoute([T.chain(['nahda_ww:AB:0', 'P1:nahda_ww:AB:0>nahda_w:AB:0', 'nahda_w:AB:0'], 20, 60)], 55); T.run(12); },
@@ -286,6 +287,20 @@ const scenarios = {
     T.start(); T.place('qasr_w:AB:0', 10); T.setRoute([T.pts(T.P('qasr_w:AB:0'), 10, 35)], 25);
     T.run(1.5); T.ap.horn = true; T.run(0.3); T.ap.horn = false; T.run(4);
   }
+};
+// ambulance tests: added before the runner so they share the helpers above
+scenarios.emergency_block = async (T) => {
+  T.start(); const L = T.place('nahda_e:AB:1', 25); T.S.player.phys.v = 8;
+  T.S.traffic.spawnEmergency(L, 4);
+  T.setRoute([T.pts(L, 25, 150)], 30); T.run(11);
+};
+scenarios.emergency_give_way = async (T) => {
+  T.start(); const L = T.place('nahda_e:AB:1', 25); T.S.player.phys.v = 8;
+  T.S.traffic.spawnEmergency(L, 4);
+  T.setRoute([T.pts(L, 25, 40), T.pts(T.P('nahda_e:AB:0'), 68, 150)], 30);
+  T.run(0.8); const now = T.S.state.now; T.S.player.checks.rearMirror = now; T.S.player.checks.rightMirror = now; T.S.player.checks.rightShoulder = now + 0.4; T.S.player.setIndicator('right', now);
+  T.run(11);
+  window.__log = T.S.traffic.vehicles.filter((v) => v.emergency).map((v) => ({ path: v.path.id, s: +v.s.toFixed(1), v: +v.v.toFixed(1) }));
 };
 (async () => {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

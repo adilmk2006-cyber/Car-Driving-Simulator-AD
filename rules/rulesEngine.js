@@ -56,6 +56,7 @@ export class RulesEngine {
     this.wrongSide = null; this.hornT = 0; this.hornPresses = [];
     this.offLaneT = 0; this.joinFrom = null; this.joinPending = null; this.humpHit = new Map();
     this.signSeenAt = new Map(); this.signNow = null; this.signFeed = [];
+    this.emT = 0; this.emNear = null; this.emSeen = new Set(); this.emFollowed = null; this.emBlocked = new Set();
   }
 
   setChecklist(cl) { this.checklist = cl; this.checklistDone = false; }
@@ -144,6 +145,7 @@ export class RulesEngine {
     this._horn(ctx);
     this._joining(ctx);
     this._signsAhead(ctx);
+    this._emergency(ctx);
     this._coach(ctx);
   }
 
@@ -980,6 +982,50 @@ export class RulesEngine {
   }
 
   // ------------------------------------------------------------------------------------------- coaching tips (HUD)
+  // ------------------------------------------------------------------------------------------- emergency vehicles
+  // Handbook §1.5.1: give way to emergency vehicles with lights or sirens - slow down, move to the side and stop
+  // if necessary. Here: an ambulance close behind you in your lane while there is a lane to your right you could
+  // move into counts as blocking it after a few seconds.
+  _emergency(c) {
+    this.emNear = null;
+    const list = this.traffic ? this.traffic.vehicles : [];
+    let best = null;
+    for (const ev of list) {
+      if (!ev.emergency) continue;
+      const rx = ev.x - c.pos.x, rz = ev.z - c.pos.z;
+      const d = Math.hypot(rx, rz);
+      if (d > 150) continue;
+      const along = -(rx * c.fwd.x + rz * c.fwd.z);            // > 0: behind us
+      const lat = rx * -c.fwd.z + rz * c.fwd.x;                 // > 0: to our right
+      const same = ev.dir.x * c.fwd.x + ev.dir.z * c.fwd.z > 0.8;
+      if (!best || d < best.d) best = { ev, d, along, lat, same, behind: same && along > 0 };
+    }
+    if (!best) { this.emT = Math.max(0, this.emT - c.dt * 2); return; }
+    this.emNear = best;
+    if (!this.emSeen.has(best.ev.id) && best.d < 110) {
+      this.emSeen.add(best.ev.id);
+      this.info('🚑 Ambulance with siren and flashing lights approaching. Give way: signal right, move to the right lane when safe, slow down and let it pass (handbook §1.5.1).');
+    }
+    if (best.behind && Math.abs(best.lat) < 1.8 && best.along < 60) this.emFollowed = best.ev.id;
+    if (this.emFollowed === best.ev.id && best.same && best.along < -3) {
+      // it was behind us in our lane and has now gone past
+      if (!this.emBlocked.has(best.ev.id)) this.good('emergency', 'Good: you moved over and let the emergency vehicle pass.', 120);
+      this.emFollowed = null;
+    }
+    const lane = this.onLane ? this.lane : null;
+    const blocking = best.behind && best.along > 2 && best.along < 45 && Math.abs(best.lat) < 1.8 && lane && lane.index > 0 && c.kmh > 3;
+    if (blocking) {
+      this.emT += c.dt;
+      const lim = this.db.param('emergency_block_seconds', 6);
+      if (this.emT > lim) {
+        this.emBlocked.add(best.ev.id);
+        this.report('EMERGENCY_VEHICLE', `An ambulance with its siren on was ${Math.round(best.along)} m behind you in your lane for ${Math.round(this.emT)} s and you did not move to the right to let it pass.`, { key: 'emergency_' + best.ev.id, cooldown: 60 });
+      }
+    } else {
+      this.emT = Math.max(0, this.emT - c.dt * 2);
+    }
+  }
+
   _coach(c) {
     if (this.settings.coachTips === false) { this.tip = ''; return; }
     let tip = '';
@@ -1019,6 +1065,12 @@ export class RulesEngine {
     if (this.wrongSide) tip = 'You are on the wrong side of the road. Finish overtaking quickly and return to the right when you see the overtaken car in your rear-view mirror.';
     if (this.gap && this.gap.timeGap < this.db.param('tailgating_safe_gap_seconds', 3.0) && c.kmh > 20) tip = `Gap to the car ahead: ${this.gap.timeGap.toFixed(1)} s. Use the three-second rule: drop back to 3 seconds.`;
     if (this.surfaceIssue) tip = `You are on ${this.surfaceIssue}. Steer back onto the road.`;
+    const em = this.emNear;
+    if (em && em.behind && em.along < 80) {
+      tip = this.onLane && this.lane && this.lane.index > 0
+        ? '🚑 Ambulance behind you with siren on: signal right and move to the right lane when it is safe, then let it pass. Do not brake suddenly.'
+        : '🚑 Ambulance behind you with siren on: keep right, slow down and let it pass. Stop at the side if needed. Do not brake suddenly.';
+    } else if (em && !em.behind && em.d < 40) tip = '🚑 Emergency vehicle nearby: keep clear, do not follow it and do not block junctions.';
     this.tip = tip;
   }
 

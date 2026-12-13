@@ -83,7 +83,7 @@ function bentArrow(ctx, side, color = WHITE, w = 9, x0 = 50, yb = 80, yt = 38, r
 
 // ---- background painters ----
 const P = {
-  warn(ctx, sym, bg = WHITE) { shapePath(ctx, 'triangle'); ctx.fillStyle = bg; ctx.fill(); ctx.save(); sym && sym(); ctx.restore(); shapePath(ctx, 'triangle'); ctx.lineWidth = 8.5; ctx.strokeStyle = RED; ctx.lineJoin = 'round'; ctx.stroke(); },
+  warn(ctx, sym, bg = WHITE) { shapePath(ctx, 'triangle'); ctx.fillStyle = bg; ctx.fill(); ctx.save(); shapePath(ctx, 'triangle'); ctx.clip(); sym && sym(); ctx.restore(); shapePath(ctx, 'triangle'); ctx.lineWidth = 8.5; ctx.strokeStyle = RED; ctx.lineJoin = 'round'; ctx.stroke(); },
   prohib(ctx, sym, bg = WHITE) { shapePath(ctx, 'circle'); ctx.fillStyle = bg; ctx.fill(); ctx.save(); sym && sym(); ctx.restore(); ctx.lineWidth = 10; ctx.strokeStyle = RED; ctx.beginPath(); ctx.arc(50, 50, 43, 0, Math.PI * 2); ctx.stroke(); },
   slash(ctx, color = RED, w = 8) { stroke(ctx, [[20, 20], [80, 80]], w, color); },
   mand(ctx, sym) { shapePath(ctx, 'circle'); ctx.fillStyle = BLUE; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = WHITE; ctx.beginPath(); ctx.arc(50, 50, 46, 0, Math.PI * 2); ctx.stroke(); ctx.save(); sym && sym(); ctx.restore(); },
@@ -343,14 +343,14 @@ I('one_way', 306, 'One-way traffic', 'One-way street: traffic may only go in the
 I('no_through_road', 307, 'No through road', 'Dead end: the road does not lead anywhere (cul-de-sac).', (c) => { rect(c, 44, 34, 12, 54, WHITE); rect(c, 26, 18, 48, 14, RED); });
 I('parking', 309, 'Parking', 'Parking place. Park completely inside the bay lines.', (c) => txt(c, 'P', 50, 52, 66, WHITE));
 def('signpost', 'information', 310, 'wide', 'Direction signpost', 'Points the way to a place (names in Arabic and English).', (ctx) => { shapePath(ctx, 'wide'); ctx.fillStyle = WHITE; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = BLACK; ctx.stroke(); txt(ctx, 'أبوظبي', 40, 42, 12); txt(ctx, 'Abu Dhabi', 40, 58, 12); stroke(ctx, [[78, 34], [90, 50], [78, 66]], 6); });
-def('humps_ahead', 'information', 311, 'rect', 'Speed humps ahead', 'Reduce speed: humped road surface ahead.', (ctx) => { shapePath(ctx, 'rect'); ctx.fillStyle = ORANGE; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = BLACK; ctx.stroke(); txt(ctx, 'هدئ السرعة', 50, 16, 9, WHITE); txt(ctx, 'أمامك مطبات', 50, 28, 9, WHITE); txt(ctx, 'REDUCE SPEED', 50, 46, 8.5, WHITE); txt(ctx, 'HUMPS AHEAD', 50, 58, 8.5, WHITE); c2Humps(ctx); });
+def('humps_ahead', 'information', 311, 'rect', 'Speed humps ahead', 'Reduce speed: humped road surface ahead.', (ctx) => { shapePath(ctx, 'rect'); ctx.fillStyle = ORANGE; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = BLACK; ctx.stroke(); txt(ctx, 'هدئ السرعة', 50, 16, 9, WHITE); txt(ctx, 'أمامك مطبات', 50, 28, 9, WHITE); txt(ctx, 'REDUCE SPEED', 50, 46, 7.4, WHITE); txt(ctx, 'HUMPS AHEAD', 50, 58, 7.4, WHITE); c2Humps(ctx); });
 function c2Humps(ctx) { ctx.fillStyle = BLACK; ctx.beginPath(); ctx.moveTo(22, 86); ctx.quadraticCurveTo(34, 68, 46, 86); ctx.quadraticCurveTo(58, 68, 70, 86); ctx.lineTo(78, 86); ctx.lineTo(78, 90); ctx.lineTo(22, 90); ctx.closePath(); ctx.fill(); }
-def('protect_environment', 'information', 314, 'wide', 'Protect our natural environment', 'Keep the environment clean: no littering.', (ctx) => { shapePath(ctx, 'wide'); ctx.fillStyle = GREEN; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = WHITE; ctx.stroke(); txt(ctx, 'حافظ على البيئة', 50, 38, 11, WHITE); txt(ctx, 'PROTECT OUR ENVIRONMENT', 50, 60, 7.5, WHITE); });
+def('protect_environment', 'information', 314, 'wide', 'Protect our natural environment', 'Keep the environment clean: no littering.', (ctx) => { shapePath(ctx, 'wide'); ctx.fillStyle = GREEN; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = WHITE; ctx.stroke(); txt(ctx, 'حافظ على البيئة', 50, 38, 11, WHITE); txt(ctx, 'PROTECT OUR ENVIRONMENT', 50, 60, 6.2, WHITE); });
 const svc = (sym) => (c) => { rect(c, 26, 22, 48, 48, WHITE); sym(c); };
 I('mosque', 315, 'Mosque', 'Mosque nearby.', svc((c) => { rect(c, 34, 46, 32, 20, BLUE); c.fillStyle = BLUE; c.beginPath(); c.arc(50, 46, 11, Math.PI, 0); c.fill(); rect(c, 30, 32, 3, 34, BLUE); rect(c, 67, 32, 3, 34, BLUE); }));
-I('emergency_phone', 316, 'Emergency telephone', 'Emergency telephone.', svc((c) => { c.strokeStyle = BLUE; c.lineWidth = 6; c.beginPath(); c.arc(50, 46, 14, 2.2, 4.1); c.stroke(); }));
+I('emergency_phone', 316, 'Emergency telephone', 'Emergency telephone.', svc((c) => { c.strokeStyle = BLUE; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.arc(54, 46, 15, 2.1, 4.2); c.stroke(); c.lineCap = 'butt'; rect(c, 34, 30, 10, 7, BLUE); rect(c, 34, 55, 10, 7, BLUE); }));
 I('information_i', 317, 'Information', 'Tourist or traveller information.', svc((c) => { txt(c, 'i', 50, 48, 40, BLUE, '900'); }));
-I('repair', 318, 'Repair shop / garage', 'Vehicle repair workshop.', svc((c) => { rect(c, 46, 30, 8, 32, BLUE); rect(c, 40, 28, 20, 8, BLUE); }));
+I('repair', 318, 'Repair shop / garage', 'Vehicle repair workshop.', svc((c) => { c.save(); c.translate(50, 46); c.rotate(-0.7); rect(c, -3.5, -4, 7, 26, BLUE); disc(c, 0, -10, 9, BLUE); rect(c, -3, -20, 6, 9, WHITE); c.restore(); }));
 I('fuel', 319, 'Filling station', 'Petrol station. Coming out of it, give way to all traffic (Exit and Entering rule).', svc((c) => { rect(c, 38, 30, 18, 32, BLUE); rect(c, 41, 34, 12, 8, WHITE); stroke(c, [[56, 36], [62, 40], [62, 56]], 3, BLUE); }));
 I('police', 320, 'Police station', 'Police station.', svc((c) => { txt(c, 'شرطة', 50, 40, 12, BLUE); txt(c, 'POLICE', 50, 56, 10, BLUE); }));
 I('refreshments', 321, 'Refreshments', 'Café or refreshments.', svc((c) => { c.fillStyle = BLUE; c.beginPath(); c.moveTo(36, 40); c.lineTo(60, 40); c.lineTo(56, 58); c.lineTo(40, 58); c.closePath(); c.fill(); stroke(c, [[60, 44], [66, 48], [58, 52]], 3, BLUE); }));
@@ -380,7 +380,7 @@ def('chevrons', 'supplementary', 409, 'wide', 'Direction chevrons', 'Sharp bend 
 def('sup_vehicle', 'supplementary', 408, 'wide', 'Vehicle-type plate', 'The sign above applies only to the vehicle or road user shown (e.g. lorries, disabled permit holders).', (ctx) => { shapePath(ctx, 'wide'); ctx.fillStyle = BLUE; ctx.fill(); rect(ctx, 10, 32, 36, 36, WHITE); pic.truck(ctx, 28, 52, 28, BLUE); rect(ctx, 54, 32, 36, 36, WHITE); disc(ctx, 70, 40, 3.5, BLUE); stroke(ctx, [[70, 44], [70, 54], [78, 54], [80, 62]], 3, BLUE); ctx.strokeStyle = BLUE; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(68, 58, 7, 0.3, 3.6); ctx.stroke(); });
 
 // ------------------------------------------------------------------------------------------- TEMPORARY 500-517
-const T = (id, book, name, meaning, en, ar) => def(id, 'temporary', book, 'diamond', name, meaning, (ctx) => P.orangeDiamond(ctx, () => { const lines = en.split('|'); lines.forEach((l, i) => txt(ctx, l, 50, 50 + (i - (lines.length - 1) / 2) * 12, 9.5)); if (ar) txt(ctx, ar, 50, 76, 7.5); }));
+const T = (id, book, name, meaning, en, ar) => def(id, 'temporary', book, 'diamond', name, meaning, (ctx) => P.orangeDiamond(ctx, () => { const lines = en.split('|'); lines.forEach((l, i) => txt(ctx, l, 50, 46 + (i - (lines.length - 1) / 2) * 11, 8.6)); if (ar) txt(ctx, ar, 50, 70, 6.8); }));
 T('t_construction', 500, 'Road construction ahead', 'Road works ahead: slow down, follow the temporary signs and orange markings, watch for workers.', 'ROAD|CONSTRUCTION|AHEAD', 'أعمال طريق');
 T('t_detour', 501, 'Detour ahead', 'The road is diverted ahead: follow the detour signs.', 'DETOUR|AHEAD', 'تحويلة');
 T('t_two_lane', 502, 'Two-lane traffic ahead', 'Two lanes ahead (often with oncoming traffic on the same carriageway).', 'TWO LANE|TRAFFIC|AHEAD', 'مساران');
@@ -397,7 +397,7 @@ def('t_direction', 'temporary', 517, 'wide', 'Direction arrow (road works)', 'Fo
 // give way (book 28) is a warning-group sign with an inverted triangle
 def('give_way', 'warning', 28, 'triangle_down', 'Give way', 'Give way to traffic on the road you are entering or already on the roundabout. Slow down, stop if necessary at the broken line, and go only when it is clear. It cancels the left-hand rule at that junction.', (ctx) => {
   shapePath(ctx, 'triangle_down'); ctx.fillStyle = WHITE; ctx.fill(); ctx.lineWidth = 8.5; ctx.strokeStyle = RED; ctx.lineJoin = 'round'; ctx.stroke();
-  txt(ctx, 'أفسح الطريق', 50, 30, 10.5); txt(ctx, 'GIVE WAY', 50, 44, 11);
+  txt(ctx, 'أفسح الطريق', 50, 35, 9); txt(ctx, 'GIVE WAY', 50, 48, 9.5);
 });
 
 // --------------------------------------------------------------------------------------------- canvas output

@@ -30,6 +30,24 @@ export class Sfx {
       this.hornNodes = { a, b, g };
     } else if (!on && this.hornNodes) { this.hornNodes.a.stop(); this.hornNodes.b.stop(); this.hornNodes.g.disconnect(); this.hornNodes = null; }
   }
+  // emergency siren: a two-tone wail whose loudness follows distance (0 = off)
+  siren(volume) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const want = this.enabled ? Math.max(0, Math.min(1, volume)) : 0;
+    if (want > 0.001 && !this.sirenNodes) {
+      const g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.master);
+      const o = this.ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 700;
+      const lfo = this.ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 0.9; // hi-lo every ~0.55 s
+      const depth = this.ctx.createGain(); depth.gain.value = 160;
+      lfo.connect(depth); depth.connect(o.frequency); o.connect(g); o.start(); lfo.start();
+      this.sirenNodes = { o, lfo, g };
+    }
+    if (this.sirenNodes) {
+      this.sirenNodes.g.gain.setTargetAtTime(want * 0.07, t, 0.2);
+      if (want <= 0.001 && this.sirenNodes.g.gain.value < 0.002) { this.sirenNodes.o.stop(); this.sirenNodes.lfo.stop(); this.sirenNodes.g.disconnect(); this.sirenNodes = null; }
+    }
+  }
   engine(speed, throttle, running) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

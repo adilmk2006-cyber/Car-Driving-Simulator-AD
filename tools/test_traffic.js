@@ -1,6 +1,7 @@
 // AI traffic health check: runs the world without the player for SECS simulated seconds and reports
 // vehicle-vehicle overlaps (oriented boxes), pose errors, stuck vehicles and pedestrians hit.
 // Usage: SECS=600 node tools/test_traffic.js   (needs a local server and Playwright)
+//        EMERGENCY=1 also sends an ambulance through the traffic every 45 s.
 const { chromium } = require('playwright');
 const URL = process.env.SIM_URL || 'http://localhost:8000/';
 (async () => {
@@ -9,7 +10,7 @@ const URL = process.env.SIM_URL || 'http://localhost:8000/';
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
   await p.goto(URL);
   await p.waitForFunction(() => window.__sim && window.__sim.net, null, { timeout: 60000 });
-  const r = await p.evaluate((secs) => {
+  const r = await p.evaluate(([secs, emergency]) => {
     const S = window.__sim, T = S.traffic;
     S.startDrive({ seatbelt: true, phone: true, adjust: true });
     // park the player far away so it does not interact
@@ -19,10 +20,16 @@ const URL = process.env.SIM_URL || 'http://localhost:8000/';
     const maxDepth = {};
     const out = { overlaps: [], poseBad: [], steps: 0 };
     const seenPair = new Set();
+    // EMERGENCY=1: an ambulance (passes red lights carefully) enters a random two-lane road every 45 s
+    const multi = S.net.lanes.filter((l) => l.count >= 2 && l.poly.length > 60);
+    out.ambulances = 0; out.ambGhostSteps = 0; out.ambSteps = 0; out.ambMaxV = 0;
+    if (emergency) T.player = null; // ambulances are normally removed when far from the player
     for (let i = 0; i < secs * 20; i++) {
+      if (emergency && i % 900 === 450) { T.spawnEmergency(multi[(i / 900 | 0) % multi.length], 6); out.ambulances++; }
       S.simulate(0.05); out.steps++;
       if (i % 2) continue;
       const vs = T.vehicles;
+      for (const v of vs) if (v.emergency) { out.ambSteps++; if (v.ghost > 0) out.ambGhostSteps++; out.ambMaxV = Math.max(out.ambMaxV, +v.v.toFixed(1)); }
       for (const v of vs) {
         const q = v.path.poly.pointAt(Math.min(Math.max(v.s, 0), v.path.poly.length));
         const d = Math.hypot(q.x - v.x, q.z - v.z);
@@ -40,7 +47,7 @@ const URL = process.env.SIM_URL || 'http://localhost:8000/';
     out.stuckNow = T.vehicles.filter((v) => v.stuck > 5).map((v) => `${v.id} ${v.path.id} ${v.reason}`);
     out.ghostRescues = T.vehicles.filter((v) => v.ghost > 0).length; out.pedHit = S.peds.list.filter((q) => q.hit).length;
     return out;
-  }, +(process.env.SECS || 600));
+  }, [+(process.env.SECS || 600), !!process.env.EMERGENCY]);
   console.log(JSON.stringify(r, null, 1));
   if (errors.length) console.log('Page errors:\n' + errors.join('\n'));
   const deep = Object.values(r.maxDepth).filter((d) => d > 0.25).length;

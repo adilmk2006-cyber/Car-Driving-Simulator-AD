@@ -23,12 +23,19 @@ node tools/test_rules.js
 SECS=600 node tools/test_traffic.js
 ```
 
-- **`test_rules.js`** drives the player car with an autopilot (`harness.js`) through 24 scripted
-  situations. These include red light, speeding, STOP sign, give way, roundabout lane choice, zebra
-  crossings, yellow box, lane changes without mirror checks and seatbelt. Each test checks that the
-  rules engine reports exactly the expected violations, and that the clean drives report none. To run
-  only some scenarios, pass their names: `node tools/test_rules.js red_light,yellow_box`.
-- **`test_traffic.js`** runs the AI traffic and pedestrians on their own and reports:
+- **`test_rules.js`** drives the player car with an autopilot (`harness.js`) through 45 scripted
+  situations. They include:
+  - red light, speeding, STOP sign, give way, yellow box, seatbelt;
+  - roundabout lane choice and inner-lane exits (handbook §2.2.3);
+  - zebra crossings, lane changes without mirror checks;
+  - the left-hand rule, No Entry, banned turns, speed humps, stopping near junctions;
+  - overtaking, horn use, pulling out of the car park, and an ambulance behind you.
+
+  Each test checks that the rules engine reports the expected violations, and that the clean drives
+  report none. To run only some scenarios, pass their names:
+  `node tools/test_rules.js red_light,yellow_box`. Set `VERBOSE=1` to print every message.
+- **`test_traffic.js`** runs the AI traffic and pedestrians on their own (`EMERGENCY=1` also sends an
+  ambulance through every 45 s) and reports:
   - overlapping vehicles (oriented boxes) and pose errors;
   - stuck vehicles and pedestrians who were hit.
 

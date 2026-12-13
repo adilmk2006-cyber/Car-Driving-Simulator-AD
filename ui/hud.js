@@ -1,5 +1,7 @@
 // Heads-up display: speedometer (km/h), current speed limit, indicators, gear / auto-hold / handbrake,
-// following-gap indicator, mirror-check lights, location and coaching tip.
+// following-gap indicator, mirror-check lights, location, coaching tip and the road signs you pass.
+import { SIGN_TYPES, signDataURL } from '../world/signCatalog.js';
+import { esc } from './toasts.js';
 const $ = (id) => document.getElementById(id);
 
 export class Hud {
@@ -11,6 +13,9 @@ export class Hud {
     this.indL = $('ind-left'); this.indR = $('ind-right'); this.indH = $('ind-hazard');
     this.gear = $('hud-gear'); this.hold = $('hud-hold'); this.hb = $('hud-hb'); this.gapEl = $('hud-gap');
     this.gaze = $('hud-gaze'); this.loc = $('hud-location'); this.tip = $('hud-tip'); this.mode = $('hud-mode');
+    this.signsEl = $('hud-signs'); this._signKey = ''; this._tip = null;
+    this.siren = $('hud-siren'); this.sirenText = this.siren.querySelector('span'); this._sirenKey = '';
+    this.tip.style.display = 'none';
     this.gaze.innerHTML = '<span>Checks:</span> <b data-k="leftShoulder">◤L</b><b data-k="leftMirror">L</b><b data-k="rearMirror">REAR</b><b data-k="rightMirror">R</b><b data-k="rightShoulder">R◥</b>';
     this.gazeEls = [...this.gaze.querySelectorAll('b')];
     this._limit = null; this._speed = -1; this._lastLoc = '';
@@ -37,8 +42,8 @@ export class Hud {
     this.hb.classList.toggle('show', player.handbrake);
     const g = engine.gap;
     if (g && g.timeGap < 6 && player.speedKmh > 12 && g.gap < 90) {
-      this.gapEl.textContent = `GAP ${g.timeGap.toFixed(1)} s`;
-      this.gapEl.className = 'pill show ' + (g.timeGap < 1 ? 'red' : g.timeGap < 2 ? 'warn' : '');
+      this.gapEl.textContent = `GAP ${g.timeGap.toFixed(1)} s ${g.timeGap >= 3 ? '✓' : ''}`;
+      this.gapEl.className = 'pill show ' + (g.timeGap < 1.2 ? 'red' : g.timeGap < 3 ? 'warn' : '');
     } else this.gapEl.className = 'pill';
     for (const b of this.gazeEls) { const t = player.checks[b.dataset.k]; b.classList.toggle('on', now - t < 2.0); }
     const locText = engine.locationText();
@@ -48,7 +53,23 @@ export class Hud {
       const ar = p && p.kind === 'lane' && p.road.name ? p.road.name.ar : p && p.kind === 'connector' && p.node.name ? p.node.name.ar : '';
       this.loc.innerHTML = `${locText}${ar ? ` <span class="ar">${ar}</span>` : ''}`;
     }
-    if (this.tip.textContent !== engine.tip) { this.tip.textContent = engine.tip; this.tip.style.display = engine.tip ? '' : 'none'; }
+    // emergency vehicle warning
+    const em = engine.emNear;
+    let sk = '';
+    if (em && em.behind && em.along < 120) sk = `BEHIND YOU, ${Math.round(em.along)} m — move right and let it pass`;
+    else if (em && em.d < 60) sk = `NEARBY, ${Math.round(em.d)} m — keep clear`;
+    if (sk !== this._sirenKey) { this._sirenKey = sk; this.sirenText.textContent = sk; this.siren.classList.toggle('show', !!sk); }
+    if (this._tip !== engine.tip) { this._tip = engine.tip; this.tip.textContent = engine.tip; this.tip.style.display = engine.tip ? '' : 'none'; }
+    // road signs just passed: the newest with its meaning, older ones small
+    const feed = this.showSigns === false ? [] : (engine.signNow || []);
+    const key = feed.map((f) => f.type + f.t).join('|');
+    if (key !== this._signKey) {
+      this._signKey = key;
+      this.signsEl.innerHTML = feed.slice(0, 2).map((f, i) => {
+        const s = SIGN_TYPES[f.type]; if (!s) return '';
+        return `<div class="sign-feed ${i ? 'old' : ''}"><img src="${signDataURL(f.type, 104)}" alt=""/><div><div class="sf-name">${esc(s.name)}</div><div class="sf-mean">${esc(s.meaning.split(/(?<=\.) /)[0])}</div></div></div>`;
+      }).join('');
+    }
   }
 
   _drawSpeedo(kmh, limit) {

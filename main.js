@@ -69,7 +69,7 @@ async function boot() {
   const sfx = new Sfx();
 
   setMsg('Adding traffic and pedestrians…'); await nextFrame();
-  const traffic = new TrafficManager(net, scene, signals, { count: Math.round(BASE_TRAFFIC * settings.trafficDensity) });
+  const traffic = new TrafficManager(net, scene, signals, { count: Math.round(BASE_TRAFFIC * settings.trafficDensity), emergency: false });
   const peds = new Pedestrians(net, scene, signals, { count: Math.round(BASE_PEDS * settings.pedestrianDensity) });
   const playerProxy = { isPlayer: true, x: 0, z: 0, yaw: 0, v: 0, dir: { x: 0, z: -1 }, halfLen: player.phys.length / 2, halfW: player.phys.width / 2, path: null };
   traffic.player = playerProxy; traffic.pedestrians = peds;
@@ -118,13 +118,31 @@ async function boot() {
     }
     if (k === 'fov' || k === '*') rig.setMode(rig.mode);
     document.getElementById('hud-minimap-wrap').style.display = settings.minimap ? '' : 'none';
+    document.documentElement.className = 'ts-' + (settings.textSize || 'large');
+    hud.showSigns = settings.signFeed !== false;
   }
   applySettings('init');
 
-  engine.onViolation((v) => { toasts.show(v); sfx.chime(v.severity === 'severe' ? 'severe' : 'bad'); });
+  // Mistakes: a message card, or (setting "Stop and explain my mistakes") a pause with a big explanation card.
+  // Violations that arrive together (e.g. no indicator + no mirror check) are explained on one card.
+  const explainQueue = [];
+  const wantsExplain = (v) => settings.explainMistakes === 'all' || (settings.explainMistakes !== 'off' && (v.severity === 'severe' || v.severity === 'major'));
+  engine.onViolation((v) => {
+    sfx.chime(v.severity === 'severe' ? 'severe' : 'bad');
+    if (wantsExplain(v) || (explainQueue.length && state.now - explainQueue[0].t < 1.5)) explainQueue.push(v);
+    else toasts.show(v);
+  });
+  function flushExplain() {
+    if (!explainQueue.length || state.mode !== 'driving' || state.paused || replay.isOpen) return;
+    if (state.now - explainQueue[explainQueue.length - 1].t < 0.6) return; // let related reports arrive first
+    const list = explainQueue.splice(0, explainQueue.length);
+    state.paused = true; input.enabled = false; sfx.horn(false);
+    menus.explain(list, { onContinue: () => resume(), onReplay: (v, back) => openReplay(v.replay, `Replay: ${v.rule.title}`, v.what, back) });
+  }
   engine.onGood((text) => { toasts.good(text); sfx.chime('good'); });
   engine.onInfo((text) => toasts.info(text));
   toasts.onReplay = (v) => openReplay(v.replay, `Replay: ${v.rule.title}`, v.what, null);
+  toasts.onLearn = (v) => { if (state.mode === 'driving' && !state.paused) { pause(); menus.learnRule(v); } };
 
   function openReplay(rep, title, note, back) {
     if (!rep || !rep.frames || rep.frames.length < 3) return;
@@ -153,7 +171,9 @@ async function boot() {
     engine.reset(state.now);
     engine.setChecklist(checklist);
     recorder.reset();
-    toasts.clear();
+    toasts.clear(); explainQueue.length = 0;
+    traffic.vehicles = traffic.vehicles.filter((v) => !v.emergency);
+    traffic.nextEmergencyAt = traffic.time + 70 + Math.random() * 40; // first ambulance after about 70-110 s
     state.t0 = state.now; state.mode = 'driving'; state.paused = false;
     rig.setMode('cockpit');
     hud.show(true); hud.setMode('FREE DRIVE');
@@ -318,6 +338,8 @@ async function boot() {
     playerProxy.path = loc && loc.align > 0.3 ? loc.path : null; playerProxy.s = loc ? loc.s : 0;
     if (inp.horn !== state.horn) { state.horn = inp.horn; sfx.horn(inp.horn); }
     sfx.engine(Math.abs(player.phys.v), inp.throttle, true);
+    const em = traffic.emergencyNear(player.x, player.z);
+    sfx.siren(em ? Math.max(0, 1 - em.d / 170) : 0);
     if ((player.indicator !== 'off' || player.hazard) && player.blink !== state.lastBlink) sfx.tick(player.blink);
     state.lastBlink = player.blink;
     return inp;
@@ -332,6 +354,7 @@ async function boot() {
       if (driving) inp = stepDriving(dt);
       signals.update(dt);
       signsGroup.userData.update(dt);
+      traffic.emergencyEnabled = driving && settings.emergencyVehicles !== false;
       traffic.update(dt, state.now);
       peds.update(dt);
       if (driving) {
@@ -341,7 +364,8 @@ async function boot() {
         const key = JSON.stringify(cl);
         if (key !== state.clusterKey && rig.mode === 'cockpit') { state.clusterKey = key; player.cockpit.drawCluster(cl); }
       }
-    } else sfx.engine(0, 0, false);
+    } else { sfx.engine(0, 0, false); sfx.siren(0); }
+    if (state.paused || state.mode !== 'driving') sfx.siren(0);
   }
 
   function frame(ts) {
@@ -358,6 +382,7 @@ async function boot() {
       hud.update(player, engine, state.now);
       if (frameN % 2 === 0) { minimap.draw(player, traffic, peds); if (rig.mode === 'cockpit') navTex.needsUpdate = true; }
       toasts.update(state.paused ? 0 : dt);
+      flushExplain();
     } else {
       // attract mode: slow orbit over the roundabout and the signalised junction
       state.attractT += dt * 0.05;

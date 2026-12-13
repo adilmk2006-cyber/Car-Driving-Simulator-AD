@@ -8,7 +8,11 @@ export const DEFAULT_SETTINGS = {
   showReportedPenalties: true,   // show press-reported (unverified) fines/points next to the official VERIFY status
   coachTips: true,               // contextual tips at the top of the screen
   positiveFeedback: true,        // short "good job" messages
-  toastSeconds: 9,               // how long violation messages stay (Free Drive)
+  toastSeconds: 12,              // how long violation messages stay (Free Drive)
+  textSize: 'large',             // normal | large | xlarge: size of all text in menus, messages and the HUD
+  explainMistakes: 'serious',    // off | serious | all: pause the drive and explain a mistake on a big card
+  signFeed: true,                // show the road signs you pass (with their meaning) on the HUD
+  emergencyVehicles: true,       // an ambulance with siren sometimes comes up behind you (practise giving way)
   trafficDensity: 1.0,           // 0.3 .. 1.6
   pedestrianDensity: 1.0,        // 0.3 .. 1.6
   fov: 72,
@@ -57,6 +61,18 @@ export function recordDrive(summary, mode = 'free') {
   p.totalKm = +(p.totalKm + summary.distanceKm).toFixed(2);
   saveProgress(p);
   return p;
+}
+
+// Save a quiz result (kind: 'signs' | 'rules')
+export function recordQuiz(kind, score, total) {
+  const p = loadProgress();
+  p.quiz = p.quiz || {};
+  const q = p.quiz[kind] || { best: null, total, plays: 0, last: null };
+  q.plays++; q.last = score; q.total = total;
+  if (q.best === null || score > q.best) q.best = score;
+  p.quiz[kind] = q;
+  saveProgress(p);
+  return q;
 }
 
 export function resetProgress() { try { localStorage.removeItem(PROGRESS_KEY); } catch { /* ignore */ } }

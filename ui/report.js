@@ -5,23 +5,27 @@ export const CATEGORY_NAMES = {
   speed: 'Speed control', lanes: 'Lane discipline', following: 'Following distance', indicators: 'Signalling (indicators)',
   observation: 'Observation (mirrors & blind spots)', signals: 'Traffic lights & signs', junctions: 'Junctions & priority',
   roundabouts: 'Roundabouts', pedestrians: 'Pedestrians', accidents: 'Collisions', behaviour: 'Driver behaviour',
-  emergency: 'Emergency vehicles', pre_drive: 'Pre-drive checks', weather: 'Weather & lights'
+  emergency: 'Emergency vehicles', pre_drive: 'Pre-drive checks', weather: 'Weather & lights',
+  signs: 'Obeying road signs', stopping: 'Stopping & parking', overtaking: 'Overtaking'
 };
 export const CATEGORY_TIPS = {
   speed: 'Check the speedometer after every speed-limit sign. In Abu Dhabi there is no buffer: the number on the sign is the maximum.',
   lanes: 'Stay in your lane, keep right unless overtaking, and never cross solid white lines.',
-  following: 'Pick a fixed point; when the car ahead passes it, count "one thousand and one, one thousand and two". You should not reach it before you finish.',
+  following: 'Three-second rule: when the car ahead passes a fixed point, count "one hundred and one, one hundred and two, one hundred and three". You should not reach it before you finish.',
   indicators: 'Signal early: mirror, signal, then manoeuvre. Signal right before leaving a roundabout.',
   observation: 'Before every lane change or turn: rear-view mirror (hold R), side mirror (tap Z / X), then a shoulder check (hold Z / X).',
   signals: 'Approaching lights, ask: "has this been green for a while?" Be ready to stop on amber if you can do so safely.',
-  junctions: 'At STOP signs stop completely. At GIVE WAY lines, wait for a safe gap. Use the lane marked for your direction.',
-  roundabouts: 'Right lane: 1st exit or straight on. Left lane: straight on, left or U-turn. Give way to traffic from the left. Signal right to exit.',
+  junctions: 'At STOP signs stop completely. At GIVE WAY lines, wait for a safe gap. With no signs or lights, give way to traffic from your LEFT. Use the lane marked for your direction.',
+  roundabouts: 'Right lane: 1st exit or straight on (stay in the outer lane). Left lane: straight on, left or U-turn (stay in the inner lane, check right before leaving). Give way to traffic from the left. Signal right to exit.',
   pedestrians: 'Scan the pavements near crossings. Stop for anyone on or waiting at a zebra crossing.',
   accidents: 'Leave more space, slow down earlier and look further ahead.',
   behaviour: 'Use hazard lights only when stopped or as a brief warning; cancel indicators after use.',
   emergency: 'Move right and slow down to let emergency vehicles pass.',
   pre_drive: 'Seatbelt, child seat, phone away, seat and mirrors adjusted: every time, before moving off.',
-  weather: 'Slow down and double your following gap in bad weather. Headlights on at night.'
+  weather: 'Slow down and double your following gap in bad weather. Headlights on at night.',
+  signs: 'Look for red circles (prohibitions) before every junction: No Entry, No Left/Right Turn, No U-turn. Check the Road signs tab in Learn.',
+  stopping: 'Never stop in a traffic lane without a reason, and never within 15 m of a junction or crossing. Yellow kerb line = no stopping.',
+  overtaking: 'Overtake only where the centre line is broken and you can see far enough; never near junctions or crossings. Return when you see the overtaken car in your mirror.'
 };
 
 const fmtAed = (n) => `AED ${Number(n).toLocaleString('en-US')}`;
@@ -52,7 +56,7 @@ export function reportHtml(sum, db, settings, extra = {}) {
     h += '<h2>All violations</h2><div class="report-list">';
     sum.violations.forEach((v, i) => {
       h += `<div class="rule-card"><h4>${esc(fmtTime(v.t - (extra.t0 || 0)))} · ${esc(v.rule.title)} <span class="sev ${v.severity}">${v.severity.toUpperCase()} −${v.deduction}</span></h4>
-        <div class="muted">${esc(v.where)} · ${v.speedKmh} km/h (limit ${v.limit})</div>${violationHtml(v, db, settings, { source: false })}
+        <div class="muted">${esc(v.where)} · ${v.speedKmh} km/h (limit ${v.limit})</div>${violationHtml(v, db, settings, { source: false, handbookPoint: true })}
         ${v.replay && v.replay.frames.length > 3 ? `<div class="btn-row" style="margin-top:6px"><button class="btn" data-replay="${i}">▶ Replay this moment</button></div>` : ''}</div>`;
     });
     h += '</div>';
