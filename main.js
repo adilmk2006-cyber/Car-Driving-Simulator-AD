@@ -54,7 +54,8 @@ async function boot() {
   const net = new RoadNetwork(MAP);
   scene.add(buildRoadMeshes(net, settings.quality));
   setMsg('Placing signs and traffic lights…'); await nextFrame();
-  scene.add(buildSigns(net));
+  const signsGroup = buildSigns(net);
+  scene.add(signsGroup);
   const signals = new SignalSystem(net, scene);
   setMsg('Building the city…'); await nextFrame();
   const scenery = new Scenery(net, scene, settings.quality);
@@ -77,6 +78,7 @@ async function boot() {
 
   const recorder = new Recorder({ player, traffic, peds, signals });
   const engine = new RulesEngine({ net, db, player, traffic, peds, signals, settings, recorder, scenery });
+  engine.signPlan = signsGroup.userData.plan; // "sign ahead" learning aid on the HUD
 
   // ---------------------------------------------------------------- UI
   const overlay = document.getElementById('overlay');
@@ -299,6 +301,15 @@ async function boot() {
     // kerbs / sand slow the car
     const kerb = sf === SURF.SIDEWALK || sf === SURF.ISLAND;
     if (offroad || kerb) player.phys.v *= 1 - (kerb ? 0.9 : 0.5) * dt;
+    // speed humps lift the axles: body heave and pitch (exaggerated with speed so a fast crossing is felt)
+    {
+      const ph = player.phys, wb = ph.wheelbase || 2.7, fx = -Math.sin(ph.yaw), fz = -Math.cos(ph.yaw);
+      const hy = (x, z) => { const h = net.humpAt(x, z); if (!h) return 0; const L2 = h.hump.len / 2; return h.hump.height * clamp((L2 - Math.abs(h.a)) / (L2 * 0.55), 0, 1); };
+      const yF = hy(ph.x + fx * wb / 2, ph.z + fz * wb / 2), yR = hy(ph.x - fx * wb / 2, ph.z - fz * wb / 2);
+      const k = 1 + Math.min(2.5, Math.abs(ph.v) * 3.6 / 20);
+      player.bump = { heave: (yF + yR) / 2 * k, pitch: Math.atan2(yF - yR, wb) * k };
+      if ((yF > 0 || yR > 0) && Math.abs(ph.v) > 7) ph.v *= 1 - 0.6 * dt; // a fast crossing scrubs speed
+    }
     collide(dt);
     playerProxy.x = player.x; playerProxy.z = player.z; playerProxy.yaw = player.yaw; playerProxy.v = player.phys.v;
     playerProxy.dir = { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) };
@@ -320,6 +331,7 @@ async function boot() {
       let inp = null;
       if (driving) inp = stepDriving(dt);
       signals.update(dt);
+      signsGroup.userData.update(dt);
       traffic.update(dt, state.now);
       peds.update(dt);
       if (driving) {

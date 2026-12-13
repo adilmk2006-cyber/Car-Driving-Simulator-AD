@@ -20,6 +20,7 @@ export class Scenery {
     this._sky();
     this._ground();
     this._mosque();
+    this._school();
     this._carPark();
     this._buildings();
     this._palms();
@@ -117,6 +118,35 @@ export class Scenery {
     this.group.add(g);
     this.colliders.boxes.push({ x0: cx - 17, z0: cz - 17, x1: cx + 17, z1: cz + 17, kind: 'building' });
     this.mosque = { x: cx, z: cz };
+  }
+
+  // school (handbook §2.5.3: children near schools; 'Children' warning signs and a zebra crossing outside)
+  _school() {
+    const lm = (this.net.map.landmarks || []).find((l) => l.type === 'school');
+    if (!lm) return;
+    const cx = lm.x, cz = lm.z, W = 46, D = 20;
+    if (!this._areaFree(cx - W / 2 - 4, cz - D / 2 - 18, cx + W / 2 + 4, cz + D / 2 + 4, 1)) return;
+    this._occupy(cx - W / 2 - 6, cz - D / 2 - 22, cx + W / 2 + 6, cz + D / 2 + 30);
+    const g = new THREE.Group(); g.name = 'school';
+    const wall = new THREE.MeshLambertMaterial({ color: 0xe9dcc0 }), trim = new THREE.MeshLambertMaterial({ color: 0x2f6db3 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(W, 8, D), wall); body.position.set(cx, 4, cz); g.add(body);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 16), wall); wing.position.set(cx - W / 2 + 7, 4, cz - D / 2 - 8); g.add(wing);
+    for (const y of [3.2, 6.6]) { const band = new THREE.Mesh(new THREE.BoxGeometry(W + 0.2, 0.5, D + 0.2), trim); band.position.set(cx, y, cz); g.add(band); }
+    // sign board facing the road (south)
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const ctx = c.getContext('2d');
+    ctx.fillStyle = '#0a6e3f'; ctx.fillRect(0, 0, 512, 128); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 44px Arial, Tahoma, sans-serif'; ctx.fillText('مدرسة الواحة', 256, 40); ctx.font = 'bold 34px Arial, sans-serif'; ctx.fillText('AL WAHA SCHOOL', 256, 94);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshLambertMaterial({ map: tex })); board.position.set(cx, 9.4, cz + D / 2 + 0.05); g.add(board);
+    // low boundary wall with a gate towards the road
+    const fence = new THREE.MeshLambertMaterial({ color: 0xd8cdb5 });
+    const fz = cz + D / 2 + 26;
+    for (const [x0, x1] of [[cx - W / 2 - 4, cx - 4], [cx + 4, cx + W / 2 + 4]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1.2, 0.3), fence); f.position.set((x0 + x1) / 2, 0.6, fz); g.add(f); }
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.group.add(g);
+    this.colliders.boxes.push({ x0: cx - W / 2, z0: cz - D / 2, x1: cx + W / 2, z1: cz + D / 2, kind: 'building' });
+    this.colliders.boxes.push({ x0: cx - W / 2, z0: cz - D / 2 - 16, x1: cx - W / 2 + 14, z1: cz - D / 2, kind: 'building' });
+    this.school = { x: cx, z: cz };
   }
 
   isDriveway(x, z) { for (const d of this.driveways) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return true; return false; }

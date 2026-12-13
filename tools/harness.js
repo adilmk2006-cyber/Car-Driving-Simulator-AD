@@ -38,8 +38,8 @@ window.__T = (() => {
     if (remain < 15) target = Math.min(target, remain / 3);
     if (ap.stopAt != null) { const d = ap.stopAt - ap.cum[i] - 2.3; target = Math.min(target, Math.max(0, Math.sqrt(Math.max(0, 2 * 3 * d)))); if (d < 0.5) target = 0; }
     const e = target - ph.v;
-    if (target < 0.3) return { throttle: 0, brake: 1, steer, analogSteer: true };
-    return { throttle: e > 0 ? Math.min(1, e * 0.5) : 0, brake: e < -0.05 ? Math.min(1, -e * 0.5 + 0.1) : 0, steer, analogSteer: true };
+    if (target < 0.3) return { throttle: 0, brake: 1, steer, analogSteer: true, horn: !!ap.horn };
+    return { throttle: e > 0 ? Math.min(1, e * 0.5) : 0, brake: e < -0.05 ? Math.min(1, -e * 0.5 + 0.1) : 0, steer, analogSteer: true, horn: !!ap.horn };
   };
   function run(seconds, dt = 1 / 30, until = null) {
     const n = Math.round(seconds / dt);
@@ -47,6 +47,8 @@ window.__T = (() => {
     return seconds;
   }
   function start(cl = { seatbelt: true, phone: true, adjust: true }) {
+    S.settings.explainMistakes = 'off'; // never pause the simulation for an explanation card during tests
+    ap.horn = false;
     S.startDrive(cl);
     S.traffic.vehicles = []; S.traffic.target = 0; // empty roads unless a test adds traffic
     S.peds.list = []; S.peds.count = 0;
@@ -62,7 +64,29 @@ window.__T = (() => {
   }
   const P = (id) => S.net.paths.find((p) => p.id === id);
   const pts = (path, s0 = 0, s1 = null) => path.poly.slice(s0, s1 ?? path.poly.length, 1);
+  // points along several consecutive paths (by id): from s0 on the first to sEnd on the last
+  const chain = (ids, s0 = 0, sEnd = null) => {
+    const out = [];
+    ids.forEach((id, i) => { const p = P(id); if (!p) throw new Error('no path ' + id); out.push(...p.poly.slice(i === 0 ? s0 : 0, i === ids.length - 1 && sEnd != null ? sEnd : p.poly.length, 1)); });
+    return out;
+  };
+  // an AI car with a fixed behaviour (no lane changes) on a path at distance s
+  const addCar = (pathId, s, v, opts = {}) => {
+    const T = S.traffic, lane = P(pathId);
+    const car = T._makeVehicle(opts.type || 'sedan', lane, s);
+    car.v = v; car.speedF = opts.speedF ?? (v / Math.max(1, lane.limit / 3.6));
+    car.prof = { ...car.prof, laneGap: 99, overtake: 0, randomLaneChange: 0, prefersLeft: false, amberGo: 0, indicates: 1 };
+    if (opts.route) car.route = P(opts.route); else if (lane.next && lane.next.length && lane.kind === 'lane') car.route = lane.next[0];
+    T.vehicles.push(car);
+    return car;
+  };
+  // set a junction's signal controller so that `arm` has just turned green
+  const green = (nodeId, arm, after = 0.5) => {
+    const c = S.signals.controllerFor(S.net.nodes[nodeId]); let t = 0;
+    for (const p of c.phases) { if (p.kind === 'green' && p.arm === arm) break; t += p.dur; }
+    c.t = t + after; c._compute();
+  };
   const viol = () => S.engine.violations.filter((v) => !v.superseded).map((v) => v.ruleId);
   const clearViol = () => { S.engine.violations = []; S.engine.cooldowns.clear(); };
-  return { ap, setRoute, run, start, place, P, pts, viol, clearViol, S };
+  return { ap, setRoute, run, start, place, P, pts, chain, addCar, green, viol, clearViol, S };
 })();

@@ -148,8 +148,10 @@ export class PlayerCar {
   }
 
   _sync() {
-    this.root.position.set(this.phys.x, 0, this.phys.z);
-    this.root.rotation.y = this.phys.yaw;
+    const b = this.bump;
+    this.root.position.set(this.phys.x, b ? b.heave : 0, this.phys.z);
+    this.root.rotation.order = 'YXZ';
+    this.root.rotation.set(b ? b.pitch : 0, this.phys.yaw, 0);
     this.cockpit.setSteer(this.phys.steer);
     // lamps
     const amber = 0xffa000, off = 0x2a2a2a;

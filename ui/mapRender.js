@@ -42,7 +42,16 @@ export function buildMapImage(net, scenery) {
         line(a, b, 'rgba(255,255,255,0.75)', 1, [6, 8]);
       }
     }
-    if (road.median === 0 && road.lanesAB.length) {
+    if (road.oneway) {
+      // one-way street: arrows showing the direction of travel
+      const d = road.dir, r = rightOf(d);
+      for (let s = 25; s < road.length - 20; s += 30) {
+        const p = add(road.A.p, scale(d, s));
+        const tip = add(p, scale(d, 4)), b1 = add(add(p, scale(d, -1)), scale(r, 2)), b2 = add(add(p, scale(d, -1)), scale(r, -2));
+        ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath();
+        ctx.moveTo(tx(tip.x), tz(tip.z)); ctx.lineTo(tx(b1.x), tz(b1.z)); ctx.lineTo(tx(b2.x), tz(b2.z)); ctx.closePath(); ctx.fill();
+      }
+    } else if (road.median === 0 && road.lanesAB.length) {
       const l = road.lanesAB[0];
       const r = rightOf(l.dir);
       const off = -road.lanesAB.length * net.LW + net.LW / 2;
@@ -67,6 +76,11 @@ export function buildMapImage(net, scenery) {
       const c = add(cr.center, scale(r, lat));
       line(add(c, scale(cr.roadDir, -cr.width / 2)), add(c, scale(cr.roadDir, cr.width / 2)), cr.type === 'zebra' ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.6)', 1.1);
     }
+  }
+  // speed humps
+  for (const h of net.humps || []) {
+    const r = rightOf(h.dir);
+    line(add(h.center, scale(r, -h.halfW)), add(h.center, scale(r, h.halfW)), 'rgba(255,200,0,0.95)', 2.2);
   }
   // yellow box
   for (const n of Object.values(net.nodes)) {

@@ -189,13 +189,56 @@ export class TrafficManager {
     return true;
   }
 
-  // is the outer ring lane free alongside us (for moving out of the inner lane)?
+  // Uncontrolled junction (handbook §1.4.1 left-hand rule): give way to traffic approaching from the LEFT;
+  // when turning left also to oncoming traffic (turning rule §1.4.4). Entries are serialised with a short
+  // lock so two drivers never decide to go in the same frame, and a driver who has waited longest at the
+  // line goes first when everyone is waiting for someone on their left (four-way stand-off).
+  _leftRuleClear(v, node, route) {
+    const myArm = v.path.toArm;
+    const dIn = { x: -myArm.dir.x, z: -myArm.dir.z };
+    const leftDir = { x: dIn.z, z: -dIn.x };
+    let leftArm = null, oppArm = null;
+    for (const a of node.armList) {
+      if (a === myArm) continue;
+      if (a.dir.x * leftDir.x + a.dir.z * leftDir.z > 0.7) leftArm = a;
+      else if (a.dir.x * dIn.x + a.dir.z * dIn.z > 0.7) oppArm = a;
+    }
+    if (node._commit && node._commit.v !== v && this.time - node._commit.t < 2.2) return false;
+    const box = node.box;
+    for (const o of this._others()) {
+      if (o === v) continue;
+      const op = o.path;
+      // anyone inside the junction box
+      if (Math.abs(o.x - node.x) < box.hx + 1.5 && Math.abs(o.z - node.z) < box.hz + 1.5 && Math.abs(o.v) > 0.2) return false;
+      if (op && op.kind === 'connector' && op.node === node && o.s < op.poly.length - 3) return false;
+      if (!op || op.kind !== 'lane' || op.to !== node) continue;
+      const d = op.poly.length - o.s - (o.halfLen || 2.3);
+      const tta = d / Math.max(Math.abs(o.v), 0.5);
+      if (op.toArm === leftArm && d < 60 && (tta < 4.5 || d < 10)) {
+        // courtesy: the car on my left is itself stopped at its line and I have waited longer (or equally long and
+        // I have the lower id): it is waiting for someone else, so I may go
+        const ow = o.stopWait || 0, mw = v.stopWait || 0;
+        if (!o.isPlayer && Math.abs(o.v) < 0.3 && d < 6 && mw > 1.2 && (mw > ow + 0.5 || (Math.abs(mw - ow) <= 0.5 && v.id < o.id))) continue;
+        return false;
+      }
+      if (route.movement === 'left' && op.toArm === oppArm && d < 50 && (tta < 4.5 || d < 10)) {
+        if (o.route && o.route.inLane === op && o.route.movement === 'left') continue; // two opposite left turns pass each other
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // is the outer ring lane free alongside us (for leaving from the inner lane across it)?
   _outerLaneClear(v, conn) {
     const node = conn.node, c = node.p;
     const r0 = node.ringRadius(0), w = node.ringLaneWidth;
     const phiV = ringAngleOf(c, v);
     for (const o of this._others()) {
       if (o === v) continue;
+      // leaving at the same exit into its own (right-hand) lane: our paths stay side by side
+      const op = o.path;
+      if (op && op.kind === 'connector' && op.node === node && op.outArm === conn.outArm && op.outLane !== conn.outLane) continue;
       const r = dist(o, c);
       if (r < r0 - w * 0.45 || r > node.Ro + 0.5) continue; // not in the outer lane band
       if (o.isPlayer && Math.abs(o.v) < 0.3 && r > node.Ro - 0.5) continue;
@@ -275,6 +318,18 @@ export class TrafficManager {
       const vc = Math.sqrt(A_LAT / Math.abs(p.k));
       const allowed = Math.sqrt(vc * vc + 2 * B_COMF * Math.max(0, p.along - 2));
       if (allowed < v0) v0 = allowed;
+    }
+    // speed humps: crawl over them (about 15 km/h), braking comfortably beforehand
+    {
+      const HV = 4.2;
+      const humpLimit = (hs) => { if (hs < -v.halfLen * 2 - 1.5) return; const a = Math.sqrt(HV * HV + 2 * B_COMF * Math.max(0, hs - v.halfLen)); if (a < v0) v0 = a; };
+      for (const h of path.humps || []) humpLimit(h.s - v.s);
+      const nx = this._peekNext(v, path);
+      if (nx && path.poly.length - v.s < 40) {
+        for (const h of nx.humps || []) humpLimit(path.poly.length - v.s + h.s);
+        const nx2 = nx.kind === 'connector' ? nx.outLane : null;
+        if (nx2) for (const h of nx2.humps || []) humpLimit(path.poly.length - v.s + nx.poly.length + h.s);
+      }
     }
     let gap = Infinity, vl = 0, reason = '';
     let leader = null;
@@ -366,6 +421,14 @@ export class TrafficManager {
             // keep looking until right at the line; only then commit
             if (dLine < 10) { if (!this._junctionClear(v, node, 'minor')) stopAt(dLine, 'give way'); else if (dLine < 2) v.cleared = node.id; }
           }
+        }
+      } else if (route && route.control.type === 'left_rule' && v.cleared !== node.id) {
+        // junction without signs: approach slowly, give way to the left (and oncoming when turning left)
+        if (dLine < 30) v0 = Math.min(v0, 6.0);
+        if (dLine < 2 && v.v < 0.3) v.stopWait += dt;
+        if (dLine < 9) {
+          if (!this._leftRuleClear(v, node, route)) stopAt(dLine, 'give way (left-hand rule)');
+          else if (dLine < 2.5) { v.cleared = node.id; node._commit = { v, t: this.time }; }
         }
       } else if (route && route.control.type === 'yield_oncoming' && v.cleared !== node.id) {
         if (dLine < 20) v0 = Math.min(v0, 6);

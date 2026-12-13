@@ -191,8 +191,14 @@ export function buildRoadMeshes(net, quality = 'medium') {
       const l0 = lanes[0], L = l0.poly.length;
       // right edge line
       line(lanePoint(l0, 0, LW / 2 + 0.15), lanePoint(l0, L, LW / 2 + 0.15), 0.15, WHITE);
-      // left edge (median side) for dual carriageways
+      // left edge (median side) for dual carriageways; white left edge on one-way streets
       if (road.median >= 1.5) { const ln = lanes[n - 1]; line(lanePoint(ln, 0, -LW / 2 - 0.15), lanePoint(ln, L, -LW / 2 - 0.15), 0.15, YELLOW); }
+      if (road.oneway) { const ln = lanes[n - 1]; line(lanePoint(ln, 0, -LW / 2 - 0.15), lanePoint(ln, L, -LW / 2 - 0.15), 0.15, WHITE); }
+      // no-stopping zone: continuous yellow line along the kerb (handbook marking 633)
+      if (road.noStopping) {
+        const kerbLat = LW / 2 + 0.42;
+        line(lanePoint(l0, 0, kerbLat), lanePoint(l0, L, kerbLat), 0.12, YELLOW);
+      }
       // lane dividers
       for (let i = 0; i < n - 1; i++) {
         const lane = lanes[i];
@@ -201,8 +207,8 @@ export function buildRoadMeshes(net, quality = 'medium') {
         if (sf < L) line(lanePoint(lane, sf, -LW / 2), lanePoint(lane, L, -LW / 2), 0.15, WHITE);
       }
     }
-    // centre line for single carriageways
-    if (road.median < 1.5) {
+    // centre line for single carriageways (two-way only)
+    if (road.median < 1.5 && !road.oneway) {
       const lane = road.lanesAB[road.lanes - 1];
       const L = lane.poly.length, lat = -LW / 2 - road.median / 2;
       const solidEnd = 20;
@@ -241,6 +247,16 @@ export function buildRoadMeshes(net, quality = 'medium') {
     for (let l = -half; l <= half - 0.5; l += 1.0) {
       const c0 = add(cr.center, scale(r, l + 0.25));
       line(add(c0, scale(cr.roadDir, -cr.width / 2)), add(c0, scale(cr.roadDir, cr.width / 2)), 0.5, WHITE);
+    }
+  }
+  // speed humps: yellow speed-reduction lines across the lane before each hump (handbook marking 627)
+  for (const lane of net.lanes) {
+    for (const h of lane.humps) {
+      for (let k = 0; k < 5; k++) {
+        const s = h.s - h.hump.len / 2 - 6 - k * 1.6;
+        if (s < 1) break;
+        line(lanePoint(lane, s, -LW / 2 + 0.25), lanePoint(lane, s, LW / 2 - 0.25), 0.3, YELLOW);
+      }
     }
   }
   // yellow box junction hatching
@@ -308,7 +324,8 @@ export function buildRoadMeshes(net, quality = 'medium') {
       const ins = arm.inLanes || []; if (!ins.length) continue;
       let kinds = null;
       if ((node.type === 'signal' || node.type === 'tjunction') && arm.laneUse && ins.length > 1) kinds = arm.laneUse.map(arrowFor);
-      if (node.type === 'roundabout' && ins.length > 1) kinds = ins.map((_, i) => (i === 0 ? 'straight_right' : 'left_uturn'));
+      // handbook §2.2.3 diagram: right lane = right or straight on, left lane = left (and U-turn) or straight on
+      if (node.type === 'roundabout' && ins.length > 1) kinds = ins.map((_, i) => (i === 0 ? 'straight_right' : 'straight_left'));
       if (kinds) ins.forEach((lane, i) => {
         const k = kinds[i]; if (!k) return;
         const L = lane.poly.length;
@@ -330,6 +347,33 @@ export function buildRoadMeshes(net, quality = 'medium') {
   const dcMesh = new THREE.Mesh(dc.build(), new THREE.MeshLambertMaterial({ map: markingAtlas(), transparent: true, alphaTest: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
   dcMesh.name = 'decals'; dcMesh.renderOrder = 1;
   group.add(dcMesh);
+
+  // ---------------- speed humps: raised, painted in yellow and black stripes ----------------
+  if (net.humps.length) {
+    const hb = new GeoBuilder();
+    for (const h of net.humps) {
+      const d = h.dir, r = rightOf(d), H = h.height, L2 = h.len / 2;
+      const prof = [[-L2, 0], [-L2 * 0.45, H], [L2 * 0.45, H], [L2, 0]];
+      const w0 = -h.halfW + 0.45, w1 = h.halfW - 0.45, stripe = 0.6;
+      let k = 0;
+      for (let w = w0; w < w1 - 0.01; w += stripe, k++) {
+        const we = Math.min(w1, w + stripe), col = k % 2 ? BLACK : YELLOW;
+        for (let i = 0; i < 3; i++) {
+          const [a0, y0] = prof[i], [a1, y1] = prof[i + 1];
+          const slope = Math.atan2(y1 - y0, a1 - a0);
+          const n = { x: -d.x * Math.sin(slope), y: Math.cos(slope), z: -d.z * Math.sin(slope) };
+          const P = (a, wl, y) => { const p = add(add(h.center, scale(d, a)), scale(r, wl)); return [p.x, Y.road + y, p.z]; };
+          const q = [P(a0, w, y0), P(a0, we, y0), P(a1, we, y1), P(a1, w, y1)];
+          const ids = q.map((p) => hb.v(p[0], p[1], p[2], 0, 0, col, n.x, n.y, n.z));
+          hb.tri(ids[0], ids[2], ids[1]); hb.tri(ids[0], ids[3], ids[2]);
+          hb.tri(ids[0], ids[1], ids[2]); hb.tri(ids[0], ids[2], ids[3]);
+        }
+      }
+    }
+    const hm = new THREE.Mesh(hb.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    hm.receiveShadow = true; hm.name = 'humps';
+    group.add(hm);
+  }
 
   return group;
 }

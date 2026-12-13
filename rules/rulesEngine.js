@@ -3,7 +3,8 @@
 // (2) the rule - rule.description from uae_rules.json, and (3) the correct action - rule.correct_behaviour.
 // Thresholds come from uae_rules.json "parameters". Penalties are never computed here, only looked up.
 import { dist, dot, sub, rightOf, ringAngleOf, ringTangent, DEG, wrap360 } from '../core/math2d.js';
-import { classifyMovement, SURF } from '../world/roadNetwork.js';
+import { classifyMovement, SURF, isBoxNode } from '../world/roadNetwork.js';
+import { SIGN_TYPES } from '../world/signCatalog.js';
 
 const ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th'];
 const MOVE_NAME = { right: 'right', left: 'left', uturn: 'a U-turn', straight: 'straight on' };
@@ -43,13 +44,18 @@ export class RulesEngine {
     this.tailT = 0; this.gap = null;
     this.appr = null; this.junction = null; this.ring = null; this.ringApproach = null;
     this.crossA = new Map(); this.passRel = new Map(); this.zebraWait = new Map();
-    this.boxT = 0; this.boxNode = null; this.boxReported = false;
+    this.boxT = 0; this.boxNode = null; this.boxReported = false; this.rbtExit = null;
     this.lastLaneChange = null;
     this.checklist = null; this.checklistDone = false;
     this.prevRFront = null;
     this.tip = '';
     this.goodShown = new Map();
     this.distance = 0;
+    // phase 2 (handbook) state
+    this.followT = 0; this.stopT = 0; this.stopReported = false; this.emergencyInfoShown = false;
+    this.wrongSide = null; this.hornT = 0; this.hornPresses = [];
+    this.offLaneT = 0; this.joinFrom = null; this.joinPending = null; this.humpHit = new Map();
+    this.signSeenAt = new Map(); this.signNow = null; this.signFeed = [];
   }
 
   setChecklist(cl) { this.checklist = cl; this.checklistDone = false; }
@@ -67,7 +73,7 @@ export class RulesEngine {
       where: this.locationText(), speedKmh: Math.round(this.player.speedKmh), limit: this.limit,
       severity: this.db.severityOf(rule), deduction: this.db.deductionOf(rule),
       penalty: this.db.penaltyInfo(rule, this.settings), correct: opts.correct || null,
-      superseded: false, replay: null
+      sign: opts.sign || null, superseded: false, replay: null
     };
     if (this.recorder) v.replay = this.recorder.capture(this.now, v.correct);
     this.violations.push(v);
@@ -133,6 +139,11 @@ export class RulesEngine {
     this._laneDiscipline(ctx);
     this._lights(ctx);
     this._predrive(ctx);
+    this._stopping(ctx);
+    this._humps(ctx);
+    this._horn(ctx);
+    this._joining(ctx);
+    this._signsAhead(ctx);
     this._coach(ctx);
   }
 
@@ -203,7 +214,7 @@ export class RulesEngine {
         if (!ep.last || rank > lastRank || c.now - ep.lastAt > repeat) {
           const what = `You were doing ${shown} km/h in a ${this.limit} km/h zone: ${ep.maxExcess} km/h over the limit. Abu Dhabi has no speed buffer, so any speed above the sign counts.`;
           const upgrade = ep.last && rank > lastRank && c.now - ep.lastAt <= repeat;
-          const v = this.report(rid, what, { key: 'speed', cooldown: 0, correct: { note: `Keep at or below ${this.limit} km/h.` } });
+          const v = this.report(rid, what, { key: 'speed', cooldown: 0, correct: { note: `Keep at or below ${this.limit} km/h.` }, sign: SIGN_TYPES['speed_' + this.limit] ? 'speed_' + this.limit : null });
           if (v) { if (upgrade) ep.last.superseded = true; ep.last = v; ep.lastAt = c.now; ep.maxExcess = excess; }
         }
       }
@@ -214,26 +225,92 @@ export class RulesEngine {
   }
 
   _wrongWay(c) {
-    let wrong = false;
+    let wrong = false, onRing = false, lane = null;
     const ph = this.player.phys;
     if (c.v > 1 && ph.gear === 'D') {
       const n = this.nearest;
-      if (n && n.d < 1.3 && n.path.kind === 'lane' && n.align < -0.3) wrong = true;
+      if (n && n.d < 1.3 && n.path.kind === 'lane' && n.align < -0.3) { wrong = true; lane = n.path; }
       const zn = this.net.nodeZoneAt(c.pos.x, c.pos.z);
       if (zn && (zn.type === 'roundabout' || zn.type === 'culdesac')) {
         const r = dist(c.pos, zn.p);
         if (r > zn.Ri && r < zn.Ro) {
           const t = ringTangent(ringAngleOf(zn.p, c.pos));
-          if (dot(t, c.fwd) < -0.3) wrong = true;
+          if (dot(t, c.fwd) < -0.3) { wrong = true; onRing = true; lane = null; }
         }
       }
     }
+    const road = lane && lane.road;
+    // on a two-way road with a painted centre line, crossing it is overtaking, not automatically wrong
+    const singleTwoWay = road && !road.oneway && road.median < 1.5;
+    if (wrong && singleTwoWay && !onRing) { this.wrongT = 0; this._wrongSide(c, lane); return; }
+    if (this.wrongSide) this._wrongSideEnd(c);
     this.wrongT = wrong ? this.wrongT + c.dt : 0;
     if (this.wrongT > this.db.param('wrong_way_duration_seconds', 1.2)) {
-      const n = this.nearest;
-      const onRing = !(n && n.path.kind === 'lane' && n.align < -0.3);
-      this.report('WRONG_WAY', onRing ? 'You drove clockwise around the roundabout, against the flow of traffic.' : `You were driving on the wrong side of ${n.path.road.name ? n.path.road.name.en : 'the road'}, against oncoming traffic.`, { cooldown: 20 });
+      const name = road && road.name ? road.name.en : 'the road';
+      if (road && road.oneway) this.report('NO_ENTRY', `You drove the wrong way along ${name}, a one-way street (No Entry signs at this end).`, { cooldown: 20, sign: 'no_entry' });
+      else this.report('WRONG_WAY', onRing ? 'You drove clockwise around the roundabout, against the flow of traffic.' : `You were driving on the wrong side of ${name}, against oncoming traffic.`, { cooldown: 20 });
     }
+  }
+
+  // Player is left of the centre line of a two-way road (lane = the oncoming lane they are in).
+  // Handbook §3.3.2-3.3.4: overtaking is allowed only where the line is broken, not near junctions or
+  // crossings, and only with no oncoming traffic; signal, mirror and blind spot first.
+  _wrongSide(c, lane) {
+    const P = this.player, now = c.now;
+    let W = this.wrongSide;
+    // my own lane: the sibling running my way on the same road
+    const own = lane.dirKey === 'AB' ? lane.road.lanesBA[0] : lane.road.lanesAB[0];
+    if (!own) return;
+    const pr = own.poly.project(c.pos.x, c.pos.z), sOwn = pr.s, L = own.poly.length;
+    if (!W) {
+      W = this.wrongSide = { t: now, reported: new Set(), sStart: sOwn, own };
+      const correct = { path: own.poly.slice(Math.max(0, sOwn - 30), Math.min(L, sOwn + 40), 2), note: 'Stay behind in your own lane until overtaking is allowed and the road ahead is clear.' };
+      const ind = P.indicatorActiveDuring('left', now - 10, now + 0.1);
+      if (!ind.active) this.report('NO_INDICATOR_LANE_CHANGE', 'You pulled out across the centre line (to overtake) without signalling left.', { correct, cooldown: 6 });
+      if (Math.max(P.checks.leftMirror, P.checks.rearMirror) < now - this.db.param('mirror_check_window_seconds', 6)) this.report('NO_MIRROR_CHECK', 'You pulled out to overtake without checking your mirrors first (hold R, tap Z).', { correct, cooldown: 6, key: 'mirror_overtake' });
+      const nearJ = this.db.param('overtake_near_junction_metres', 30);
+      const toEnd = L - sOwn, fromStart = sOwn;
+      let place = null;
+      if (toEnd < 20 || fromStart < 20) place = 'across the solid centre line near a junction';
+      else if (toEnd < nearJ) place = `only ${Math.round(toEnd)} m before a junction`;
+      for (const lc of own.crossings) { const d = lc.s - sOwn; if (d > -6 && d < nearJ) { place = place || `${Math.max(0, Math.round(d))} m before a pedestrian crossing`; } }
+      if (place) this.report('OVERTAKE_PROHIBITED_PLACE', `You crossed into the oncoming lane ${place}. Overtaking is not allowed there.`, { correct, cooldown: 10 });
+      W.correct = correct;
+    }
+    W.dur = now - W.t;
+    // oncoming traffic while on the wrong side
+    if (!W.reported.has('oncoming')) {
+      for (const o of this.traffic.vehicles) {
+        if (o.path !== lane && !(o.path.kind === 'connector' && o.path.outLane === lane)) continue;
+        const rx = o.x - c.pos.x, rz = o.z - c.pos.z;
+        const along = rx * c.fwd.x + rz * c.fwd.z;
+        if (along < 0) continue;
+        const closing = Math.max(0.1, c.v + o.v);
+        const tta = (along - this.HL - o.halfLen) / closing;
+        if (tta < this.db.param('overtake_oncoming_min_seconds', 4)) {
+          W.reported.add('oncoming');
+          this.report('UNSAFE_OVERTAKE', `You were on the wrong side of the road with an oncoming vehicle only ${Math.max(0, tta).toFixed(1)} s away (closing at ${Math.round(closing * 3.6)} km/h).`, { correct: W.correct, cooldown: 10 });
+          break;
+        }
+      }
+    }
+    // something to overtake? (a vehicle in my own lane just ahead or alongside)
+    let passing = false;
+    for (const o of this.traffic.vehicles) {
+      if (o.path !== own) continue;
+      const d = o.s - sOwn;
+      if (d > -8 && d < 40) passing = true;
+    }
+    if (passing) W.passing = true; // once overtaking, the overtaken car soon falls behind: keep the longer limit
+    const maxT = W.passing ? this.db.param('wrong_side_max_seconds', 8) : 2.5;
+    if (W.dur > maxT && !W.reported.has('long')) {
+      W.reported.add('long');
+      this.report('WRONG_WAY', passing ? `You stayed on the wrong side of the road for ${W.dur.toFixed(0)} s while overtaking.` : 'You drove on the wrong side of the road (left of the centre line) with nothing to overtake.', { correct: W.correct, cooldown: 15 });
+    }
+  }
+  _wrongSideEnd() {
+    const W = this.wrongSide; this.wrongSide = null;
+    void W;
   }
 
   _pavement(c) {
@@ -272,8 +349,15 @@ export class RulesEngine {
     const thr = this.db.param('tailgating_violation_gap_seconds', 1.0), minK = this.db.param('tailgating_min_speed_kmh', 25), dur = this.db.param('tailgating_violation_duration_seconds', 3);
     if (this.gap && this.gap.timeGap < thr && c.kmh > minK && this.gap.gap > -1) this.tailT += c.dt; else this.tailT = Math.max(0, this.tailT - c.dt * 2);
     if (this.tailT > dur) {
-      this.report('TAILGATING', `You followed the vehicle ahead with only a ${this.gap.timeGap.toFixed(1)}-second gap (${Math.max(0, Math.round(this.gap.gap))} m at ${Math.round(c.kmh)} km/h). You need at least 2 seconds.`, { cooldown: 15 });
-      this.tailT = 0;
+      this.report('TAILGATING', `You followed the vehicle ahead with only a ${this.gap.timeGap.toFixed(1)}-second gap (${Math.max(0, Math.round(this.gap.gap))} m at ${Math.round(c.kmh)} km/h). The handbook's three-second rule asks for 3 seconds.`, { cooldown: 15 });
+      this.tailT = 0; this.followT = 0;
+    }
+    // three-second rule (advice): a gap under 2 s kept for a while at speed
+    const advGap = this.db.param('following_advice_gap_seconds', 2.0), advK = this.db.param('following_advice_min_speed_kmh', 45);
+    if (this.gap && this.gap.timeGap < advGap && this.gap.timeGap >= thr && c.kmh > advK && this.gap.gap > 0) this.followT += c.dt; else this.followT = Math.max(0, this.followT - c.dt);
+    if (this.followT > this.db.param('following_advice_duration_seconds', 10)) {
+      this.followT = 0;
+      this.report('FOLLOWING_DISTANCE', `For more than ${this.db.param('following_advice_duration_seconds', 10)} s you kept only about ${this.gap.timeGap.toFixed(1)} s behind the vehicle ahead at ${Math.round(c.kmh)} km/h.`, { cooldown: 60 });
     }
   }
 
@@ -281,7 +365,7 @@ export class RulesEngine {
   _approach(c) {
     if (this.onLane) {
       const lane = this.lane, node = lane.to;
-      if (node.type === 'signal' || node.type === 'tjunction') {
+      if (isBoxNode(node)) {
         if (!this.appr || this.appr.lane.siblings !== lane.siblings) {
           // only start tracking an approach while the car's front is still before the line
           const e0 = lane.poly.pts[lane.poly.pts.length - 1];
@@ -335,6 +419,13 @@ export class RulesEngine {
       if (node.control === 'stop' && a.minKmh > this.db.param('stop_sign_full_stop_kmh', 1)) {
         this.report('STOP_SIGN', `You crossed the STOP line without stopping completely (your slowest speed was ${Math.round(a.minKmh)} km/h).`, { correct: { ...correctStop, note: 'Stop completely at the line, look both ways, then go when clear.' } });
       } else if (node.control === 'stop') this.good('stopsign', 'Good: full stop at the STOP sign.', 300);
+    } else if (node.type === 'uncontrolled') {
+      // at a junction without markings the decision point is the end of the lane, before the drivers from
+      // the other arms react to us, so judge the traffic now
+      if (c.kmh > 3) this._takeSnapshot(j);
+      this._leftRuleCheck(j);
+      const maxK = this.db.param('uncontrolled_junction_max_kmh', 30);
+      if (c.kmh > maxK) this.report('JUNCTION_TOO_FAST', `You drove into a junction without signs or lights at ${Math.round(c.kmh)} km/h. At that speed you cannot give way to traffic from the left.`, { correct: { ...correctStop, note: `Slow to ${maxK} km/h or less, look left and right, give way to the left.` }, sign: 'w_junction' });
     }
   }
 
@@ -358,12 +449,30 @@ export class RulesEngine {
 
   _junctionSnapshot(c) {
     const j = this.junction;
-    if (!j || j.snap || j.node.type !== 'tjunction') return;
+    if (!j || j.snap || (j.node.type !== 'tjunction' && j.node.type !== 'uncontrolled')) return;
     // take the snapshot when the car's front reaches the edge of the main road (or enters the junction box) while moving
     const L = j.inLane, end = L.poly.pts[L.poly.pts.length - 1];
     const past = (c.front.x - end.x) * L.dir.x + (c.front.z - end.z) * L.dir.z;
     const edge = Math.max(0, (j.inArm.off ?? 0) - (j.inArm.boxEdge ?? 0)) - 0.5;
     if (c.kmh < 5 || (past < edge && this.net.nodeZoneAt(c.front.x, c.front.z) !== j.node)) return;
+    this._takeSnapshot(j);
+    if (j.node.type === 'uncontrolled') this._leftRuleCheck(j);
+  }
+
+  // left-hand rule (handbook §1.4.1): reported as soon as we commit, because a collision may follow
+  _leftRuleCheck(j) {
+    if (!j.snap || j.leftChecked) return;
+    j.leftChecked = true;
+    const gw = this.db.param('give_way_min_time_gap_seconds', 3.0);
+    if (j.snap.fromLeft < gw) {
+      j.leftBad = true;
+      const correct = { stopAt: j.inLane.poly.pointAt(j.inLane.poly.length), note: 'Slow down at the junction and let the vehicle from your left go first.' };
+      this.report('FAIL_GIVE_WAY_LEFT', `A vehicle approaching from your LEFT was only ${j.snap.fromLeft.toFixed(1)} s away when you drove into the junction. With no signs, lights or markings, the vehicle from the left has priority.`, { correct, sign: 'w_junction' });
+    }
+  }
+
+  // traffic around the junction at the moment we commit: time-to-arrival from the left, right and ahead
+  _takeSnapshot(j) {
     const dIn = { x: -j.inArm.dir.x, z: -j.inArm.dir.z };
     const leftDir = { x: dIn.z, z: -dIn.x }; // left of travel
     let leftArm = null, rightArm = null, oppArm = null;
@@ -392,7 +501,12 @@ export class RulesEngine {
     const idx = j.inLane.index, count = j.inLane.count;
     const use = inArm.laneUse;
     let bad = false;
-    if (use && use[idx] && !use[idx].has(m)) {
+    const banned = node.banned && node.banned[inArm.name] && node.banned[inArm.name].includes(m);
+    if (banned) {
+      bad = true;
+      const signId = m === 'left' ? 'no_left' : m === 'right' ? 'no_right' : 'no_uturn';
+      this.report('PROHIBITED_TURN', `You ${m === 'uturn' ? 'made a U-turn' : 'turned ' + m} at ${this.locationText()} although a "${SIGN_TYPES[signId].name}" sign prohibits it.`, { correct: { note: 'Carry on and use the next junction, roundabout or U-turn point instead.' }, sign: signId });
+    } else if (use && use[idx] && !use[idx].has(m)) {
       bad = true;
       // correct path: from an allowed lane through the matching connector
       let correct = null;
@@ -425,6 +539,13 @@ export class RulesEngine {
         bad = true; this.report('FAIL_GIVE_WAY_ONCOMING', `You turned left across an oncoming vehicle that was only ${j.snap.oncoming.toFixed(1)} s away.`);
       }
     }
+    if (node.type === 'uncontrolled' && j.snap) {
+      const gw = this.db.param('give_way_min_time_gap_seconds', 3.0);
+      this._leftRuleCheck(j);
+      if (j.leftBad) bad = true;
+      else if ((m === 'left' || m === 'uturn') && j.snap.oncoming < gw) { bad = true; this.report('FAIL_GIVE_WAY_ONCOMING', `You turned left across an oncoming vehicle that was only ${j.snap.oncoming.toFixed(1)} s away (turning rule).`); }
+      else if (!bad) this.good('leftrule', 'Good: you checked the junction and gave way to the left (left-hand rule).', 200);
+    }
     if (!bad && m !== 'straight') this.good('turn_' + m, `Good ${m === 'uturn' ? 'U-turn' : m + ' turn'}: correct lane, signal and observation.`);
   }
 
@@ -445,16 +566,47 @@ export class RulesEngine {
       const R = this.ring;
       const mid = node.Ri + node.ringLaneWidth;
       const lane = rC < mid - 0.4 ? 1 : rC > mid + 0.4 ? 0 : R.ringLane;
+      const phiNow = ringAngleOf(ctr, c.pos);
       // the entry curve from the left approach lane crosses the outer-lane band on its way to the inner
       // lane, so only count a lane change once the car has settled (40 degrees round from where it entered)
-      const turned = wrap360((ringAngleOf(ctr, c.pos) - R.phiEntry) / DEG);
-      if (R.ringLane === 0 && lane === 1 && c.now - R.tEntry > 1.5 && turned > 40 && turned < 350) this.report('RBT_LANE_CHANGE_INSIDE', 'You moved from the outer lane into the inner lane while going round the roundabout.', { cooldown: 10 });
+      const turned = wrap360((phiNow - R.phiEntry) / DEG);
+      if (R.ringLane === 0 && lane === 1 && c.now - R.tEntry > 1.5 && turned > 40 && turned < 350) this.report('RBT_LANE_CHANGE_INSIDE', 'You moved from the outer lane into the inner lane while going round the roundabout.', { cooldown: 10, sign: 'roundabout' });
+      // inner -> outer: either the start of leaving (fine, checked at the exit) or a lane change inside
+      if (R.ringLane === 1 && lane === 0) R.toOuter = { t: c.now, phi: phiNow, cut: this._outerLaneConflict(node, c, phiNow), reported: false };
+      if (lane === 1) { R.lastInner = c.now; R.toOuter = null; }
+      if (R.toOuter && !R.toOuter.reported && wrap360((phiNow - R.toOuter.phi) / DEG) > 75 && wrap360((phiNow - R.toOuter.phi) / DEG) < 300) {
+        R.toOuter.reported = true;
+        this.report('RBT_LANE_CHANGE_INSIDE', 'You moved from the inner lane to the outer lane and carried on round the roundabout. Keep the lane you entered in.', { cooldown: 10, sign: 'roundabout' });
+      }
       R.ringLane = lane;
-      if (lane === 1) R.lastInner = c.now;
       if (rC > node.Ro + 0.6 && inward < -0.2) this._ringExit(node, c);
       else if (c.now - R.tEntry > 90 || rC > node.Ro + 25) this.ring = null;
     }
+    // after leaving from the inner lane: which lane of the exit road did we end up in?
+    const X = this.rbtExit;
+    if (X && !this.ring && c.now - X.t > 1.8) {
+      this.rbtExit = null;
+      if (this.onLane && this.lane.road === X.road && this.lane.count >= 2 && this.lane.index !== this.lane.count - 1)
+        this.report('RBT_EXIT_FROM_INNER_LANE', 'You left from the inner lane into the RIGHT-hand lane of the exit road, cutting across the path of the outer lane. Leave into the left-hand lane.', { sign: 'roundabout', key: 'rbt_exit_lane' });
+    }
     this.prevRFront = rF;
+  }
+
+  // an AI vehicle in the outer lane, beside or just behind us, that is not leaving at our exit
+  _outerLaneConflict(node, c, phiNow) {
+    const ahead = { x: c.pos.x + c.fwd.x * 8, z: c.pos.z + c.fwd.z * 8 };
+    const exitArm = this._nearestArm(node, ahead);
+    const mid = node.Ri + node.ringLaneWidth, r0 = node.ringRadius(0);
+    for (const o of this.traffic.vehicles) {
+      const r = dist(o, node.p);
+      if (r < mid || r > node.Ro + 0.5 || o.v < 1) continue;
+      const op = o.path;
+      if (op && op.kind === 'connector' && op.node === node && op.outArm === exitArm && op.ringLane === 0) continue;
+      let d = ((ringAngleOf(node.p, o) - phiNow) / DEG) % 360; if (d > 180) d -= 360; if (d < -180) d += 360;
+      const arc = d * DEG * r0; // > 0 ahead of us
+      if (arc < 3 && arc > -(10 + Math.max(0, o.v - this.player.phys.v) * 1.6)) return { id: o.id, arc };
+    }
+    return null;
   }
 
   _nearestArm(node, p) {
@@ -516,18 +668,37 @@ export class RulesEngine {
           : `You approached in the left-hand lane but took the 1st exit (right), cutting across the right-hand lane.`, { correct });
       }
     }
-    if (c.now - R.lastInner < 1.2) { bad = true; this.report('RBT_EXIT_FROM_INNER_LANE', 'You left the roundabout straight from the inner lane, cutting across the outer lane.'); }
+    // leaving from the inner lane (handbook §2.2.3): allowed, but check right and give way to the outer lane
+    const fromInner = (R.toOuter && !R.toOuter.reported) || c.now - R.lastInner < 1.2;
+    if (fromInner) {
+      const tCross = R.toOuter ? R.toOuter.t : c.now;
+      const win = this.db.param('rbt_exit_check_window_seconds', 6);
+      const P = this.player;
+      if (R.toOuter && R.toOuter.cut) { bad = true; this.report('RBT_EXIT_FROM_INNER_LANE', 'You left from the inner lane and cut across a vehicle that was coming up in the outer lane on your right.', { sign: 'roundabout' }); }
+      else if (Math.max(P.checks.rightMirror, P.checks.rightShoulder) < tCross - win) { bad = true; this.report('RBT_EXIT_FROM_INNER_LANE', 'You left from the inner lane without checking the outer lane on your right (tap X for the right mirror, hold X to look over your right shoulder).', { sign: 'roundabout' }); }
+      this.rbtExit = { t: c.now, road: exitArm.road, node };
+    }
     const lead = this.db.param('indicator_min_lead_seconds', 0.8);
     const ind = this.player.indicatorActiveDuring('right', c.now - 6, c.now);
     if (!ind.active || ind.since > c.now - lead) { bad = true; this.report('NO_INDICATOR_ROUNDABOUT', `You left the roundabout at the ${ORD[exitNumber]} exit without signalling right before your exit.`); }
-    if (!bad) this.good('roundabout', `Good roundabout: right lane choice, gave way, signalled right to leave at the ${ORD[exitNumber]} exit.`);
+    if (!bad) this.good('roundabout', `Good roundabout: right lane choice, gave way, kept your lane and signalled right to leave at the ${ORD[exitNumber]} exit.`);
   }
 
   _yellowBox(c) {
     const zn = this.net.nodeZoneAt(c.pos.x, c.pos.z);
     if (zn && zn.yellowBox) {
-      if (this.boxNode !== zn) { this.boxNode = zn; this.boxT = 0; this.boxReported = false; }
-      if (c.kmh < 1) this.boxT += c.dt;
+      if (this.boxNode !== zn) { this.boxNode = zn; this.boxT = 0; this.boxReported = false; this.boxLeftTurner = !!(this.lane && this.lane.toArm && this.lane.toArm.laneUse && this.lane.toArm.laneUse[this.lane.index] && (this.lane.toArm.laneUse[this.lane.index].has('left') || this.lane.toArm.laneUse[this.lane.index].has('uturn'))); }
+      // handbook marking 634: you may wait in the box to turn left when only oncoming traffic stops you
+      let waitingToTurnLeft = false;
+      if (this.boxLeftTurner && this.player.indicator === 'left') {
+        for (const o of this.traffic.vehicles) {
+          if (o.v < 1.5) continue;
+          const rx = o.x - c.pos.x, rz = o.z - c.pos.z;
+          if (rx * rx + rz * rz > 45 * 45) continue;
+          if (o.dir.x * c.fwd.x + o.dir.z * c.fwd.z < -0.6) { waitingToTurnLeft = true; break; }
+        }
+      }
+      if (c.kmh < 1 && !waitingToTurnLeft) this.boxT += c.dt;
       if (this.boxT > this.db.param('yellow_box_stop_seconds', 1.5) && !this.boxReported) {
         this.boxReported = true;
         this.report('YELLOW_BOX', 'You stopped inside the yellow box junction, blocking it.');
@@ -559,8 +730,21 @@ export class RulesEngine {
       if (prev * a < 0 && c.kmh > 3) {
         const zw = this.zebraWait.get(cr.id);
         const kind = cr.type === 'zebra' ? 'zebra crossing' : 'pedestrian crossing';
-        if (cr.pedsOn > 0 && (cr.type !== 'zebra' || !zw || zw.canStop)) this.report('PEDESTRIAN_CROSSING', `You drove over the ${kind} at ${Math.round(c.kmh)} km/h while a pedestrian was on it.`, { key: 'ped_' + cr.id, cooldown: 10 });
-        else if (cr.type === 'zebra' && cr.waiting > 0 && zw && zw.canStop) this.report('PEDESTRIAN_CROSSING', `A pedestrian was waiting at the zebra crossing and you drove on at ${Math.round(c.kmh)} km/h instead of stopping.`, { key: 'ped_' + cr.id, cooldown: 10 });
+        if (cr.pedsOn > 0 && (cr.type !== 'zebra' || !zw || zw.canStop)) this.report('PEDESTRIAN_CROSSING', `You drove over the ${kind} at ${Math.round(c.kmh)} km/h while a pedestrian was on it.`, { key: 'ped_' + cr.id, cooldown: 10, sign: 'w_pedestrian' });
+        else if (cr.type === 'zebra' && cr.waiting > 0 && zw && zw.canStop) this.report('PEDESTRIAN_CROSSING', `A pedestrian was waiting at the zebra crossing and you drove on at ${Math.round(c.kmh)} km/h instead of stopping.`, { key: 'ped_' + cr.id, cooldown: 10, sign: 'w_pedestrian' });
+        // handbook §1.6.1 / §5.2.7: passing a vehicle that has stopped (or nearly) just before the crossing
+        if (cr.type === 'zebra') {
+          for (const o of this.traffic.vehicles) {
+            if (o.v > 2.0 || o.dir.x * c.fwd.x + o.dir.z * c.fwd.z < 0.7) continue;
+            const ox = o.x - cr.center.x, oz = o.z - cr.center.z;
+            const oa = (ox * cr.roadDir.x + oz * cr.roadDir.z) * Math.sign(dot(c.fwd, cr.roadDir) || 1); // >0 = beyond the crossing
+            const olat = ox * r.x + oz * r.z; // signed, same axis as the player's 'lat'
+            if (oa > -(o.halfLen + cr.width / 2 + 9) && oa < -(cr.width / 2) && Math.abs(olat) < cr.halfRoad && Math.abs(olat - lat) > 1.8) {
+              this.report('OVERTAKE_STOPPED_FOR_PEDESTRIAN', `You drove over the zebra crossing past a vehicle that had stopped in front of it in the next lane (it was doing ${Math.round(o.v * 3.6)} km/h). It had probably stopped for a pedestrian.`, { key: 'ovp_' + cr.id, cooldown: 10, sign: 'w_pedestrian' });
+              break;
+            }
+          }
+        }
       }
       void P;
     }
@@ -636,6 +820,165 @@ export class RulesEngine {
     if (!cl.adjust) this.report('PRE_DRIVE_ADJUST', 'You did not adjust your seat, steering and mirrors before moving off (pre-drive checklist).');
   }
 
+  // ------------------------------------------------------------------------------------------- stopping (handbook §2.6)
+  _distToJunctions(lane, s) {
+    // distance from the car's front to the junction edge ahead, and from its rear to the junction behind
+    const edgeOff = (node, arm) => {
+      if (!arm) return 0;
+      if (isBoxNode(node)) return arm.off - (arm.boxEdge ?? 0);
+      if (node.type === 'roundabout') return arm.off - (node.Ro + 1.2);
+      return null; // bends and cul-de-sacs are not junctions
+    };
+    const ea = edgeOff(lane.to, lane.toArm), eb = edgeOff(lane.from, lane.fromArm);
+    return {
+      ahead: ea === null ? Infinity : lane.poly.length - s - this.HL + ea,
+      behind: eb === null ? Infinity : s - this.HL + eb
+    };
+  }
+
+  _stopping(c) {
+    const P = this.player, ph = P.phys;
+    const lane = this.onLane ? this.lane : null;
+    const stopped = Math.abs(c.v) < 0.3; void ph;
+    if (!stopped || !lane || this.net.nodeZoneAt(c.pos.x, c.pos.z)) { this.stopT = 0; this.stopReported = false; return; }
+    this.stopT += c.dt;
+    if (this.stopReported || this.stopT < this.db.param('stopped_on_road_seconds', 6)) return;
+    // legitimate reasons to stand still in a traffic lane
+    if (this.gap && this.gap.gap < 25) return;                                   // queueing
+    const toEnd = lane.poly.length - this.laneS - this.HL, n = lane.to;
+    if (toEnd < 14 && (isBoxNode(n) || n.type === 'roundabout')) return;          // waiting at a line / to turn
+    if (n.type === 'signal' && toEnd < 70 && this.signals.stateForArm(n, lane.toArm.name) !== 'green') return;
+    for (const lc of lane.crossings) { const d = lc.s - this.laneS; if (d > -3 && d < 22 && (lc.crossing.pedsOn > 0 || lc.crossing.waiting > 0)) return; }
+    for (const p of this.peds.list) { const rx = p.x - c.pos.x, rz = p.z - c.pos.z, al = rx * c.fwd.x + rz * c.fwd.z; if (al > 0 && al < 15 && Math.abs(rx * c.fwd.z - rz * c.fwd.x) < 3) return; }
+    this.stopReported = true;
+    if (P.hazard) {
+      if (!this.emergencyInfoShown) { this.emergencyInfoShown = true; this.info('Stopped in the road with hazard lights on. Only do this in a real emergency: pull as far right as you can, get passengers out behind the barrier, put out the warning triangle and call 999 (handbook §5.5).'); }
+      return;
+    }
+    const lim = this.db.param('stop_near_junction_metres', 15);
+    const dj = this._distToJunctions(lane, this.laneS);
+    let crossD = Infinity; for (const lc of lane.crossings) crossD = Math.min(crossD, Math.abs(lc.s - this.laneS) - this.HL - lc.crossing.width / 2);
+    const name = lane.road.name ? lane.road.name.en : 'the road';
+    const correct = { note: 'Only stop where stopping is allowed: a parking bay, lay-by or side road, at least 15 m from junctions and crossings.' };
+    if (Math.min(dj.ahead, dj.behind) < lim || crossD < lim) {
+      const what = crossD < lim ? `${Math.max(0, Math.round(crossD))} m from a pedestrian crossing` : `${Math.max(0, Math.round(Math.min(dj.ahead, dj.behind)))} m from a junction`;
+      this.report('STOP_NEAR_JUNCTION', `You stopped in the lane on ${name}, only ${what}, for no traffic reason.`, { correct, sign: 'no_stopping' });
+    } else if (lane.road.noStopping) {
+      this.report('NO_STOPPING_ZONE', `You stopped on ${name}, which is a no-stopping road (No Stopping signs and a continuous yellow line at the kerb).`, { correct, sign: 'no_stopping' });
+    } else {
+      this.report('STOPPING_ON_ROAD', `You stopped in the traffic lane on ${name} for ${Math.round(this.stopT)} s with no queue, light, sign or pedestrian ahead.`, { correct });
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------- speed humps
+  _humps(c) {
+    if (!this.net.humps || !this.net.humps.length) return;
+    const h = this.net.humpAt(c.front.x, c.front.z);
+    if (!h) return;
+    const last = this.humpHit.get(h.hump.id) ?? -99;
+    if (c.now - last < 4) return;
+    this.humpHit.set(h.hump.id, c.now);
+    const maxK = this.db.param('hump_max_kmh', 25);
+    if (c.kmh > maxK) this.report('HUMP_TOO_FAST', `You drove over a speed hump at ${Math.round(c.kmh)} km/h.`, { key: 'hump', cooldown: 8, sign: 'w_bump', correct: { note: `Slow down to under ${maxK} km/h before the hump.` } });
+    else if (c.kmh > 3) this.good('hump', 'Good: you slowed right down for the speed hump.', 240);
+  }
+
+  // ------------------------------------------------------------------------------------------- horn (handbook §1.9.2)
+  _horn(c) {
+    const on = !!(c.input && c.input.horn);
+    if (!on) { this.hornT = 0; this.hornWas = false; return; }
+    this.hornT += c.dt;
+    // sounding the horn to avert a danger right in front of you is what it is for
+    let danger = !!(this.gap && this.gap.gap < 10 && c.v > 1);
+    for (const p of this.peds.list) { const rx = p.x - c.pos.x, rz = p.z - c.pos.z, al = rx * c.fwd.x + rz * c.fwd.z; if (al > 0 && al < 20 && Math.abs(rx * c.fwd.z - rz * c.fwd.x) < 4) danger = true; }
+    const road = this.lane && this.lane.road;
+    if (!this.hornWas && road && road.school && !danger) this.report('HORN_MISUSE', `You used the horn on ${road.name ? road.name.en : 'this road'}, next to the school, where a No Horn sign is posted.`, { key: 'horn_zone', cooldown: 20, sign: 'no_horn' });
+    if (this.hornT > this.db.param('horn_max_seconds', 2.0) && !danger) { this.report('HORN_MISUSE', `You held the horn for more than ${this.db.param('horn_max_seconds', 2.0)} s with no danger to warn about.`, { key: 'horn_long', cooldown: 15, sign: 'no_horn' }); this.hornT = -30; }
+    this.hornWas = true;
+  }
+
+  // ------------------------------------------------------------------------------------------- Exit and Entering rule (§1.4.3)
+  _joining(c) {
+    // the car's FRONT reaching a lane counts as entering the road (the centre is still on the kerb then)
+    let frontAtLane = false;
+    if (!this.loc) for (const p of this.net.pathsNear(c.front.x, c.front.z)) { if (p.kind === 'lane' && p.poly.project(c.front.x, c.front.z).d2 < 3.2 * 3.2) { frontAtLane = true; break; } }
+    if (!this.loc && !frontAtLane) {
+      this.offLaneT += c.dt;
+      if (this.scenery && this.scenery.isPaved && this.scenery.isPaved(c.pos.x, c.pos.z)) this.joinFrom = 'car park';
+      else if (!this.joinFrom && this.offLaneT > 2) this.joinFrom = 'off-road area';
+      return;
+    }
+    // back at the road edge after a while off it: judge the gap NOW (drivers on the road react to us within
+    // a second, so waiting until we are straight in the lane would hide the danger), report once in a lane
+    const tta = (lane, s) => {
+      let worst = Infinity;
+      for (const o of this.traffic.vehicles) {
+        let ds;
+        if (o.path === lane) ds = s - o.s;
+        else if (o.path.kind === 'connector' && o.path.outLane === lane) ds = s + (o.path.poly.length - o.s);
+        else continue;
+        if (ds < 0 || ds > 90 || o.v < 1) continue;
+        worst = Math.min(worst, (ds - this.HL - o.halfLen) / o.v);
+      }
+      return worst;
+    };
+    if (this.offLaneT > 2.5) {
+      let worst = Infinity;
+      for (const p of this.net.pathsNear(c.front.x, c.front.z)) {
+        if (p.kind !== 'lane') continue;
+        const pr = p.poly.project(c.front.x, c.front.z);
+        if (pr.d2 < 36) worst = Math.min(worst, tta(p, pr.s));
+      }
+      this.joinPending = { t: c.now, from: this.joinFrom, worst };
+      if (worst < 3.0 && Math.abs(c.v) > 0.5) {
+        this.joinPending = null;
+        this.report('ENTERING_ROAD_DANGEROUSLY', `You came out of the ${this.joinFrom || 'side of the road'} into the road only ${Math.max(0, worst).toFixed(1)} s in front of a vehicle already on it.`, { cooldown: 15 });
+      }
+    }
+    this.offLaneT = 0; this.joinFrom = null;
+    const JP = this.joinPending;
+    if (JP && c.now - JP.t > 6) this.joinPending = null;
+    if (JP && this.onLane && Math.abs(c.v) > 0.5) {
+      this.joinPending = null;
+      const lane = this.lane;
+      const worst = Math.min(JP.worst, tta(lane, this.laneS));
+      const from = JP.from || 'side of the road';
+      if (worst < 3.0) this.report('ENTERING_ROAD_DANGEROUSLY', `You came out of the ${from} onto ${lane.road.name ? lane.road.name.en : 'the road'} only ${Math.max(0, worst).toFixed(1)} s in front of a vehicle already on it.`, { cooldown: 15 });
+      else this.good('joinroad', 'Good: you waited for a safe gap before joining the road (Exit and Entering rule).', 200);
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------- signs ahead (HUD learning aid)
+  _signsAhead(c) {
+    const plan = this.signPlan; if (!plan) return;
+    if (!this._signGrid) {
+      this._signGrid = new Map();
+      for (const s of plan) { const k = Math.floor(s.x / 40) + ',' + Math.floor(s.z / 40); if (!this._signGrid.has(k)) this._signGrid.set(k, []); this._signGrid.get(k).push(s); }
+    }
+    this._signTick = (this._signTick || 0) + c.dt;
+    if (this._signTick < 0.15) return;
+    this._signTick = 0;
+    const r = { x: -c.fwd.z, z: c.fwd.x };
+    const gx = Math.floor(c.pos.x / 40), gz = Math.floor(c.pos.z / 40);
+    let best = null;
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      for (const s of this._signGrid.get((gx + i) + ',' + (gz + j)) || []) {
+        if (s.dir.x * c.fwd.x + s.dir.z * c.fwd.z < 0.75) continue;
+        const dx = s.x - c.pos.x, dz = s.z - c.pos.z;
+        const along = dx * c.fwd.x + dz * c.fwd.z; if (along < 2 || along > 55) continue;
+        const lat = dx * r.x + dz * r.z; if (lat < -14 || lat > 10) continue;
+        if (this.signSeenAt.has(s) && c.now - this.signSeenAt.get(s) < 40) continue;
+        if (!best || along < best.along) best = { s, along };
+      }
+    }
+    if (best) {
+      this.signSeenAt.set(best.s, c.now);
+      this.signFeed.unshift({ type: best.s.type, t: c.now });
+      if (this.signFeed.length > 3) this.signFeed.length = 3;
+    }
+    this.signNow = this.signFeed.filter((f) => c.now - f.t < 8);
+  }
+
   // ------------------------------------------------------------------------------------------- coaching tips (HUD)
   _coach(c) {
     if (this.settings.coachTips === false) { this.tip = ''; return; }
@@ -646,9 +989,12 @@ export class RulesEngine {
       const n = lane.to;
       if (n.type === 'roundabout' && toEnd < 110) {
         tip = lane.count >= 2
-          ? (lane.index === 0 ? 'Roundabout ahead. You are in the RIGHT lane: 1st exit (right) or straight on. Give way to traffic from your LEFT.' : 'Roundabout ahead. You are in the LEFT lane: straight on, left (3rd exit) or U-turn. Give way to traffic from your LEFT.')
+          ? (lane.index === 0 ? 'Roundabout ahead. RIGHT lane: 1st exit (right) or straight on, and stay in the outer lane. Give way to traffic from your LEFT.' : 'Roundabout ahead. LEFT lane: straight on, left or U-turn, and stay in the inner lane. Give way to traffic from your LEFT.')
           : 'Roundabout ahead: slow down and give way to traffic already on it (from your left).';
         tip += ' Signal right before your exit.';
+      } else if (n.type === 'uncontrolled' && toEnd < 70) {
+        tip = 'Junction with no signs or lights: slow down and give way to traffic from your LEFT (left-hand rule).';
+        if (this.player.indicator === 'left') tip += ' Turning left: also give way to oncoming traffic.';
       } else if (n.type === 'signal' && toEnd < 110) {
         const st = this.signals.stateForArm(n, lane.toArm.name);
         const use = lane.toArm.laneUse && lane.toArm.laneUse[lane.index];
@@ -658,16 +1004,20 @@ export class RulesEngine {
       } else if (n.type === 'tjunction' && toEnd < 70) {
         tip = 'Junction ahead: watch for cars pulling out. Turning left? Give way to oncoming traffic.';
       }
+      if (!tip && lane.road.oneway && toEnd < 80) tip = 'One-way street. To turn left at the end, keep to the left-hand lane; to turn right, keep right.';
+      if (!tip && lane.road.school) tip = 'School area: children may run out. Keep your speed down and do not use the horn.';
+      for (const h of lane.humps) { const d = h.s - this.laneS; if (d > 0 && d < 60) { tip = `Speed hump in ${Math.round(d)} m: slow to a crawl (under ${this.db.param('hump_max_kmh', 25)} km/h).`; break; } }
       for (const lc of lane.crossings) {
         const d = lc.s - this.laneS;
         if (d > 0 && d < 70) {
           const cr = lc.crossing;
-          if (cr.type === 'zebra') tip = (cr.waiting > 0 || cr.pedsOn > 0) ? 'Pedestrian at the zebra crossing ahead: be ready to STOP and let them cross.' : 'Zebra crossing ahead: check the pavements for people about to cross.';
+          if (cr.type === 'zebra') tip = (cr.waiting > 0 || cr.pedsOn > 0) ? 'Pedestrian at the zebra crossing ahead: be ready to STOP and let them cross.' : 'Zebra crossing ahead: check the pavements for people about to cross. Never overtake a car that stops here.';
           break;
         }
       }
-    } else if (this.ring) tip = this.ring.ringLane === 1 ? 'Inner lane: move to the outer lane (mirror, signal right) before your exit.' : 'On the roundabout: signal right after passing the exit before yours.';
-    if (this.gap && this.gap.timeGap < this.db.param('tailgating_safe_gap_seconds', 2.0) && c.kmh > 20) tip = `Too close: ${this.gap.timeGap.toFixed(1)} s gap. Drop back to at least 2 seconds.`;
+    } else if (this.ring) tip = this.ring.ringLane === 1 ? 'Inner lane: keep it. Before your exit signal right, check the right mirror and over your right shoulder, let the outer lane pass, then leave into the left-hand lane.' : 'Outer lane: keep it. Signal right after passing the exit before yours.';
+    if (this.wrongSide) tip = 'You are on the wrong side of the road. Finish overtaking quickly and return to the right when you see the overtaken car in your rear-view mirror.';
+    if (this.gap && this.gap.timeGap < this.db.param('tailgating_safe_gap_seconds', 3.0) && c.kmh > 20) tip = `Gap to the car ahead: ${this.gap.timeGap.toFixed(1)} s. Use the three-second rule: drop back to 3 seconds.`;
     if (this.surfaceIssue) tip = `You are on ${this.surfaceIssue}. Steer back onto the road.`;
     this.tip = tip;
   }

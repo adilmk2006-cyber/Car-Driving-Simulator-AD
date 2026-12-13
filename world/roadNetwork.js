@@ -7,6 +7,14 @@ import {
 } from '../core/math2d.js';
 
 const DIRS = { N: { x: 0, z: -1 }, E: { x: 1, z: 0 }, S: { x: 0, z: 1 }, W: { x: -1, z: 0 } };
+// junctions built as a square box with kerb fillets: traffic lights, T-junctions and uncontrolled crossroads
+const BOX_TYPES = new Set(['signal', 'tjunction', 'uncontrolled']);
+export const isBoxNode = (n) => !!n && BOX_TYPES.has(n.type);
+// lateral offset (right of travel, from the road centre line) of lane i (0 = right-most)
+export function laneOffset(road, i, LW) {
+  if (road.oneway) return (road.lanes / 2 - i - 0.5) * LW;
+  return road.median / 2 + (road.lanes - 1 - i + 0.5) * LW;
+}
 function dirNameOf(d) { return Math.abs(d.x) > Math.abs(d.z) ? (d.x > 0 ? 'E' : 'W') : (d.z > 0 ? 'S' : 'N'); }
 function armAngle(d) { let a = Math.atan2(-d.z, d.x); if (a < 0) a += TAU; return a; } // ring-angle of an arm direction
 
@@ -123,6 +131,7 @@ export class RoadNetwork {
     this._buildConnectors();
     this._buildStopLines();
     this._buildCrossings();
+    this._buildHumps();
     this._buildMediansAndSurfaces();
     this._buildSidewalkGraph();
     this._buildRaster();
@@ -139,8 +148,8 @@ export class RoadNetwork {
       const d = norm(sub(B.p, A.p));
       const road = {
         ...r, A, B, dir: d, length: dist(A.p, B.p),
-        hw: r.median / 2 + r.lanes * this.LW + 0.5,
-        lanesAB: [], lanesBA: [], crossingsList: []
+        hw: r.oneway ? r.lanes * this.LW / 2 + 0.5 : r.median / 2 + r.lanes * this.LW + 0.5,
+        lanesAB: [], lanesBA: [], crossingsList: [], humpsList: []
       };
       this.roads[r.id] = road;
       const nameA = dirNameOf(d), nameB = dirNameOf(scale(d, -1));
@@ -155,11 +164,11 @@ export class RoadNetwork {
   _computeArmOffsets() {
     for (const n of Object.values(this.nodes)) {
       const arms = n.arms;
-      if (n.type === 'signal' || n.type === 'tjunction') {
+      if (isBoxNode(n)) {
         const hx = Math.max(arms.N ? arms.N.road.hw : 0, arms.S ? arms.S.road.hw : 0);
         const hz = Math.max(arms.E ? arms.E.road.hw : 0, arms.W ? arms.W.road.hw : 0);
         n.box = { hx, hz };
-        n.filletR = n.type === 'signal' ? 6 : 7; // kerb radius at the junction corners
+        n.filletR = n.type === 'signal' ? 6 : n.type === 'uncontrolled' ? 6 : 7; // kerb radius at the junction corners
         for (const arm of n.armList) {
           const boxEdge = (arm.name === 'E' || arm.name === 'W') ? hx : hz;
           arm.boxEdge = boxEdge;
@@ -196,6 +205,7 @@ export class RoadNetwork {
       const armA = r.A.arms[dirNameOf(r.dir)], armB = r.B.arms[dirNameOf(scale(r.dir, -1))];
       r.armA = armA; r.armB = armB;
       for (const dirKey of ['AB', 'BA']) {
+        if (r.oneway && dirKey === 'BA') continue; // one-way streets only run from a to b
         const d = dirKey === 'AB' ? r.dir : scale(r.dir, -1);
         const start = dirKey === 'AB' ? r.A.p : r.B.p;
         const sOff = dirKey === 'AB' ? armA.off : armB.off;
@@ -203,14 +213,14 @@ export class RoadNetwork {
         const nR = rightOf(d);
         const list = dirKey === 'AB' ? r.lanesAB : r.lanesBA;
         for (let i = 0; i < r.lanes; i++) {
-          const o = r.median / 2 + (r.lanes - 1 - i + 0.5) * LW;
+          const o = laneOffset(r, i, LW);
           const p0 = add(add(start, scale(d, sOff)), scale(nR, o));
           const p1 = add(add(start, scale(d, r.length - eOff)), scale(nR, o));
           const lane = this._newPath({
             kind: 'lane', id: `${r.id}:${dirKey}:${i}`, road: r, dirKey, index: i, count: r.lanes,
             from: dirKey === 'AB' ? r.A : r.B, to: dirKey === 'AB' ? r.B : r.A,
             fromArm: dirKey === 'AB' ? armA : armB, toArm: dirKey === 'AB' ? armB : armA,
-            offset: o, dir: d, poly: new Polyline([p0, p1]), limit: r.limit, crossings: []
+            offset: o, dir: d, poly: new Polyline([p0, p1]), limit: r.limit, crossings: [], humps: []
           });
           list.push(lane);
           this.lanes.push(lane);
@@ -241,7 +251,7 @@ export class RoadNetwork {
 
   _buildConnectors() {
     for (const node of Object.values(this.nodes)) {
-      if (node.type === 'signal' || node.type === 'tjunction') this._junctionConnectors(node);
+      if (isBoxNode(node)) this._junctionConnectors(node);
       else if (node.type === 'corner') this._cornerConnectors(node);
       else if (node.type === 'roundabout' || node.type === 'culdesac') this._ringConnectors(node);
     }
@@ -258,6 +268,8 @@ export class RoadNetwork {
         if (outArm === inArm && m !== 'uturn') continue;
         if (m === 'uturn' && !(node.type === 'signal' && inArm.road.median >= 2)) continue;
         if (!outArm.outLanes || !outArm.outLanes.length) continue;
+        // movements banned by a sign (e.g. "No left turn") get no connector, so AI never takes them
+        if (node.banned && node.banned[inArm.name] && node.banned[inArm.name].includes(m)) continue;
         moves.push({ m, outArm });
       }
       const use = computeLaneUse(inLanes.length, moves.map((x) => x.m), node.type);
@@ -275,6 +287,7 @@ export class RoadNetwork {
           const inLane = inLanes[i], outLane = outs[t];
           let control;
           if (node.type === 'signal') control = { type: 'signal', arm: inArm.name };
+          else if (node.type === 'uncontrolled') control = { type: 'left_rule' }; // give way to traffic from the left
           else if (inArm.name === node.minorArm) control = { type: node.control };
           else if (mv.m === 'left') control = { type: 'yield_oncoming' };
           else control = { type: 'priority' };
@@ -289,7 +302,7 @@ export class RoadNetwork {
             const w = dist(q0, q3);
             const k2 = Math.max(4, w * 0.75);
             pts = [p0, ...sampleBezier3(q0, add(q0, scale(d0, k2)), add(q3, scale(d0, k2)), q3, 1), p3];
-          } else if (mv.m === 'right' && (node.type === 'signal' || node.type === 'tjunction') && Math.abs(dot(inArm.dir, mv.outArm.dir)) < 0.02) {
+          } else if (mv.m === 'right' && isBoxNode(node) && Math.abs(dot(inArm.dir, mv.outArm.dir)) < 0.02) {
             pts = this._kerbArc(node, inArm, mv.outArm, p0, d0, p3, d3);
           } else {
             pts = connectBezier(p0, d0, p3, d3, 1);
@@ -376,25 +389,23 @@ export class RoadNetwork {
           else if (n === 1) j = delta <= 200 ? 0 : nR - 1;
           else j = i === 0 ? 0 : nR - 1;
           const inLane = ins[i];
-          const outLane = outArm.outLanes[0];
-          const rj = node.ringRadius(j), r0 = node.ringRadius(0);
+          // Handbook §2.2.3: keep the lane you entered in all the way round and while leaving. The outer
+          // (right) lane leaves into the right-hand lane of the exit road, the inner (left) lane into its
+          // left-hand lane (crossing the outer lane, so it must give way to vehicles on its right).
+          const outs = outArm.outLanes;
+          const outLane = j > 0 && outs.length >= 2 ? outs[outs.length - 1] : outs[0];
+          const rj = node.ringRadius(j);
           const latIn = inLane.offset, latOut = outLane.offset;
           const phiM = phiA + Math.asin(clamp(latIn / Ro, -0.9, 0.9)) + (isCul ? 40 : 16 + 4 * j) * DEG;
-          let phiX = outArm.angle - Math.asin(clamp(latOut / Ro, -0.9, 0.9)) - (isCul ? 40 : 16) * DEG;
+          let phiX = outArm.angle - Math.asin(clamp(latOut / Ro, -0.9, 0.9)) - (isCul ? 40 : 16 + 6 * j) * DEG;
           while (phiX < phiM + 10 * DEG) phiX += TAU;
           const P0 = inLane.poly.pts[inLane.poly.pts.length - 1];
           const M = ringPoint(c, rj, phiM);
           const entry = connectBezier(P0, inLane.dir, M, ringTangent(phiM), 1);
           const arc = [];
-          const changeStart = phiX - 55 * DEG, changeEnd = phiX - 18 * DEG;
           const arcLenApprox = rj * (phiX - phiM);
           const steps = Math.max(2, Math.ceil(arcLenApprox / 1.0));
-          for (let s = 1; s <= steps; s++) {
-            const phi = phiM + (phiX - phiM) * s / steps;
-            let r = rj;
-            if (j > 0) r = rj + (r0 - rj) * smoothstep(changeStart, changeEnd, phi);
-            arc.push(ringPoint(c, r, phi));
-          }
+          for (let s = 1; s <= steps; s++) arc.push(ringPoint(c, rj, phiM + (phiX - phiM) * s / steps));
           const D = arc[arc.length - 1];
           const P3 = outLane.poly.pts[0];
           const exit = connectBezier(D, ringTangent(phiX), P3, outLane.dir, 1);
@@ -412,8 +423,18 @@ export class RoadNetwork {
           const sRingStart = poly.project(M.x, M.z).s;
           const sRingEnd = poly.project(D.x, D.z).s;
           conn.sYield = sYield; conn.sRingStart = sRingStart; conn.sRingEnd = sRingEnd;
-          // lane change on the ring (inner -> outer) happens between these distances
-          if (j > 0) { conn.sLaneChange0 = sRingStart + rj * (changeStart - phiM); conn.sLaneChange1 = sRingStart + rj * (changeEnd - phiM); }
+          // leaving from the inner lane: the path crosses the outer lane between these distances
+          if (j > 0) {
+            const mid = node.Ri + w * (nR - j); // boundary between the inner and the outer lane
+            let a = null, b = null;
+            for (let q = 0; q < poly.pts.length; q++) {
+              if (poly.cum[q] < sRingEnd - 2) continue;
+              const r = dist(poly.pts[q], c);
+              if (a === null && r > mid - 0.3) a = poly.cum[q];
+              if (r > Ro) { b = poly.cum[q]; break; }
+            }
+            conn.sLaneChange0 = a ?? sRingEnd; conn.sLaneChange1 = b ?? (sRingEnd + 8);
+          }
         }
       }
     });
@@ -440,7 +461,8 @@ export class RoadNetwork {
           this.stopLines.push({ type, node, arm, pts, dirIn: dIn, lanes: ins });
         } else {
           const base = add(node.p, scale(arm.dir, arm.off));
-          const a = add(base, scale(nR, road.median / 2 + 0.15)), b = add(base, scale(nR, road.median / 2 + ins.length * LW));
+          const inner = Math.min(...ins.map((l) => l.offset)) - LW / 2, outer = Math.max(...ins.map((l) => l.offset)) + LW / 2;
+          const a = add(base, scale(nR, inner + 0.15)), b = add(base, scale(nR, outer));
           this.stopLines.push({ type, node, arm, pts: [a, b], dirIn: dIn, lanes: ins });
         }
       }
@@ -484,11 +506,38 @@ export class RoadNetwork {
     for (const lane of this.lanes) lane.crossings.sort((a, b) => a.s - b.s);
   }
 
+  // speed humps (map: road.humps = [fraction along the road from a]); each lane gets the distances
+  _buildHumps() {
+    this.humps = [];
+    for (const road of Object.values(this.roads)) {
+      for (const t of road.humps || []) {
+        const center = add(road.A.p, scale(road.dir, road.length * t));
+        const h = { id: this.humps.length, center, dir: road.dir, halfW: road.hw, len: 3.6, height: 0.09, road };
+        this.humps.push(h); road.humpsList.push(h);
+        for (const lane of [...road.lanesAB, ...road.lanesBA]) {
+          const pr = lane.poly.project(center.x, center.z);
+          if (pr.s > 1 && pr.s < lane.poly.length - 1) lane.humps.push({ s: pr.s, hump: h });
+        }
+      }
+    }
+    for (const lane of this.lanes) lane.humps.sort((a, b) => a.s - b.s);
+  }
+
+  // speed hump under a point, if any (used for the car's bounce and the hump rule)
+  humpAt(x, z) {
+    for (const h of this.humps) {
+      const dx = x - h.center.x, dz = z - h.center.z;
+      const a = dx * h.dir.x + dz * h.dir.z, l = dx * -h.dir.z + dz * h.dir.x;
+      if (Math.abs(a) < h.len / 2 && Math.abs(l) < h.halfW) return { hump: h, a };
+    }
+    return null;
+  }
+
   _buildMediansAndSurfaces() {
     const SW = this.SW;
     for (const r of Object.values(this.roads)) {
       const ext = (node, arm, forSidewalk) => {
-        if (node.type === 'signal' || node.type === 'tjunction') return 0;
+        if (isBoxNode(node)) return 0;
         if (node.type === 'corner') return arm.off;
         // the asphalt must reach the ring circle across the whole road width, i.e. where the circle
         // meets the road edges (sqrt(Ro^2 - hw^2)), not just on the centre line
@@ -505,7 +554,7 @@ export class RoadNetwork {
       if (r.median >= 1.5) {
         const mEnd = (node, arm) => {
           if (node.type === 'signal') return arm.boxEdge + node.filletR + 4.6;
-          if (node.type === 'tjunction') return arm.off + 0.3;
+          if (node.type === 'tjunction' || node.type === 'uncontrolled') return arm.off + 0.3;
           if (node.type === 'roundabout') return node.Ro + 4;
           if (node.type === 'culdesac') return node.Ro + 1;
           return arm.off;
@@ -517,7 +566,7 @@ export class RoadNetwork {
     }
     this.surfaces.fillets = [];
     for (const node of Object.values(this.nodes)) {
-      if (node.type === 'signal' || node.type === 'tjunction') {
+      if (isBoxNode(node)) {
         const list = node.armList;
         for (let i = 0; i < list.length; i++) {
           const a1 = list[i], a2 = list[(i + 1) % list.length];
@@ -567,7 +616,7 @@ export class RoadNetwork {
     const startAlong = (arm, side) => {
       const n = arm.node;
       const list = n.armList, idx = list.indexOf(arm);
-      if (n.type === 'signal' || n.type === 'tjunction') {
+      if (isBoxNode(n)) {
         const nb = side === 'L' ? list[(idx + 1) % list.length] : list[(idx - 1 + list.length) % list.length];
         const ang = Math.abs(((nb.angle - arm.angle) / DEG + 360) % 360);
         const perpendicular = Math.abs(ang - 90) < 1 || Math.abs(ang - 270) < 1;
@@ -603,7 +652,7 @@ export class RoadNetwork {
     // 2) junction corners
     for (const n of Object.values(this.nodes)) {
       const list = n.armList;
-      if (n.type === 'signal' || n.type === 'tjunction') {
+      if (isBoxNode(n)) {
         for (let i = 0; i < list.length; i++) {
           const a1 = list[i], a2 = list[(i + 1) % list.length];
           const p1 = armPoint(a1, 'L', startAlong(a1, 'L')), p2 = armPoint(a2, 'R', startAlong(a2, 'R'));
@@ -734,7 +783,7 @@ export class RoadNetwork {
   nodeZoneAt(x, z) {
     for (const n of Object.values(this.nodes)) {
       const dx = x - n.x, dz = z - n.z;
-      if (n.type === 'signal' || n.type === 'tjunction') {
+      if (isBoxNode(n)) {
         if (Math.abs(dx) <= n.box.hx + 0.5 && Math.abs(dz) <= n.box.hz + 0.5) return n;
       } else if (n.type === 'roundabout' || n.type === 'culdesac') {
         if (dx * dx + dz * dz <= (n.Ro + 1.2) ** 2) return n;
@@ -745,6 +794,7 @@ export class RoadNetwork {
 
   // For a road direction: lane index whose centre is closest to lateral position (signed offset to the right of travel from centreline)
   laneIndexFromOffset(road, offset) {
+    if (road.oneway) return Math.floor(road.lanes / 2 - offset / this.LW);
     const k = (offset - road.median / 2) / this.LW; // 0 at median edge
     const fromCenter = Math.floor(k);
     return road.lanes - 1 - fromCenter; // may be out of range (<0 = hard shoulder side, >=lanes = median side)
