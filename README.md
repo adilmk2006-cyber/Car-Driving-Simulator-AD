@@ -55,7 +55,28 @@ Mirror and shoulder checks are **tracked**: changing lane, turning or pulling aw
 right mirror (and the blind spot for lane changes) is flagged. The dashboard lights show which checks
 you made in the last few seconds.
 
-## Phase 2: handbook update (this build)
+## Graphics and sound (quality update)
+
+The look and sound of the game were improved; the map, rules, controls and checks are unchanged.
+
+- **Lighting**: a physical sky with sun, desert haze and light clouds; filmic colour; reflections of the
+  sky on glass, paint and windows; soft sun shadows across the whole view (they used to cover only a few
+  metres around the car).
+- **Vehicles**: rebuilt with smooth bodies, wheel arches, alloy wheels, sloping windscreens, pillars,
+  door mirrors, grilles and Abu Dhabi-style number plates. Glass and chrome reflect the sky. Distant
+  traffic uses lighter models so the game stays smooth.
+- **City**: detailed building facades with reflective windows; shops with Arabic/English signs on the
+  main streets; roof parapets, AC units and water tanks; a textured skyline; sharper asphalt, pavers,
+  sand and grass; leafy palm trees; slimmer street lights; brighter road signs; glowing traffic-signal
+  lamps; soft shadows under every car and person.
+- **People**: rounded figures; men in kandura wear a ghutra and agal, women in abaya a shayla.
+- **Cockpit**: two-tone dashboard with air vents, an instrument cluster you can read through the
+  steering wheel, a tablet-style map screen, leather wheel, floor and pedals, light pillars and visors.
+- **Sound**: engine note that follows an automatic gearbox, tyre/road rumble and wind that rise with speed.
+- **Graphics quality** (Settings): High and Medium use the new lighting; Low keeps the simpler, faster
+  lighting for slow computers (switching between them applies after reloading the page).
+
+## Phase 2: handbook update
 
 Everything below was added or changed after reading the EDC Light Vehicle Handbook v1.3 (115 pages).
 The handbook teaches rules and safe practice; it contains **no fines or black points**, so no penalty
@@ -178,7 +199,8 @@ can hide those figures in Settings. To fill in confirmed values, follow [`rules/
 
 ```
 index.html, main.js       entry point and game loop
-core/                     maths, input (keyboard/mouse/gamepad), cameras, collisions, recorder, audio, settings
+core/                     maths, input (keyboard/mouse/gamepad), cameras, collisions, recorder, audio, settings,
+                          gfx.js (graphics quality: materials, reflections, contact shadows)
 world/                    map data, road network (lanes, junctions, roundabout, humps), road meshes, signals,
                           sign catalogue (signCatalog.js: every handbook sign, drawn in code), sign placement, scenery
 vehicles/                 car physics, player car, cockpit + mirrors, car models
@@ -188,7 +210,7 @@ scenarios/                Phase 3 training scenarios (JSON); schema notes in sce
 ui/                       HUD, minimap, toasts, replay viewer, menus, end-of-drive report,
                           Learn section (learn.js, learnContent.js: lessons, quizzes; markingsArt.js: markings)
 tools/                    optional headless test scripts (Node + Playwright)
-lib/three/                vendored Three.js (MIT licence)
+lib/three/                vendored Three.js (MIT licence), plus the Sky addon in lib/three/addons
 ```
 
 ## Developer tests (optional)

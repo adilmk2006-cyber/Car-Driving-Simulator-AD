@@ -3,7 +3,7 @@
 // They report crossing occupancy (crossing.pedsOn / crossing.waiting) so AI drivers and the rules engine
 // can react. Rendered as instanced low-poly figures (body, head, two legs, two arms).
 import * as THREE from 'three';
-import { mat as gmat, blobShadowMesh } from '../core/gfx.js';
+import { GFX, mat as gmat, blobShadowMesh } from '../core/gfx.js';
 import { makeRng, dist, rightOf, dirToHeading, clamp } from '../core/math2d.js';
 import { SURF } from '../world/roadNetwork.js';
 
@@ -41,15 +41,35 @@ export class Pedestrians {
       im.count = 0; im.frustumCulled = false; im.castShadow = true; this.scene.add(im); return im;
     };
     const box = (w, h, d, oy) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, oy, 0); return g; };
-    this.parts = {
-      torso: mk(box(0.42, 0.62, 0.24, 1.17)),
-      robe: mk(box(0.44, 0.9, 0.3, 0.45)), // long garment lower part (kandura / abaya)
-      head: mk(box(0.21, 0.24, 0.23, 1.62)),
-      legL: mk(box(0.15, 0.86, 0.16, -0.43)),
-      legR: mk(box(0.15, 0.86, 0.16, -0.43)),
-      armL: mk(box(0.1, 0.64, 0.11, -0.3)),
-      armR: mk(box(0.1, 0.64, 0.11, -0.3))
-    };
+    // rounded figures on medium/high quality, simple boxes on low
+    const cyl = (rt, rb, h, oy, sz = 1, seg = 10) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.scale(1, 1, sz); g.translate(0, oy, 0); return g; };
+    if (GFX.pbr) {
+      const head = new THREE.SphereGeometry(0.112, 14, 10); head.scale(1, 1.13, 1.05); head.translate(0, 1.63, 0);
+      this.parts = {
+        torso: mk(cyl(0.2, 0.165, 0.64, 1.17, 0.62)),
+        robe: mk(cyl(0.2, 0.28, 0.92, 0.46, 0.78, 14)),
+        head: mk(head),
+        legL: mk(cyl(0.072, 0.056, 0.86, -0.43, 1, 8)),
+        legR: mk(cyl(0.072, 0.056, 0.86, -0.43, 1, 8)),
+        armL: mk(cyl(0.05, 0.04, 0.64, -0.3, 1, 8)),
+        armR: mk(cyl(0.05, 0.04, 0.64, -0.3, 1, 8))
+      };
+      // headwear: ghutra / shayla (or hair), a drape down the back for long garments, and the agal cord ring
+      const cap = new THREE.SphereGeometry(0.128, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.58); cap.scale(1, 1.05, 1.06); cap.translate(0, 1.645, 0);
+      const drape = new THREE.BoxGeometry(0.27, 0.38, 0.05); drape.translate(0, 1.5, 0.12);
+      const agal = new THREE.TorusGeometry(0.112, 0.016, 6, 18); agal.rotateX(Math.PI / 2); agal.translate(0, 1.72, 0);
+      this.parts.hat = mk(cap); this.parts.drape = mk(drape); this.parts.agal = mk(agal);
+    } else {
+      this.parts = {
+        torso: mk(box(0.42, 0.62, 0.24, 1.17)),
+        robe: mk(box(0.44, 0.9, 0.3, 0.45)), // long garment lower part (kandura / abaya)
+        head: mk(box(0.21, 0.24, 0.23, 1.62)),
+        legL: mk(box(0.15, 0.86, 0.16, -0.43)),
+        legR: mk(box(0.15, 0.86, 0.16, -0.43)),
+        armL: mk(box(0.1, 0.64, 0.11, -0.3)),
+        armR: mk(box(0.1, 0.64, 0.11, -0.3))
+      };
+    }
     this.blobs = blobShadowMesh(cap, 0.55); this.scene.add(this.blobs); this._bs = new THREE.Vector3(0.75, 1, 0.75); this._bq = new THREE.Quaternion();
     this._m = new THREE.Matrix4(); this._m2 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
     this._v = new THREE.Vector3(); this._one = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color();
@@ -285,6 +305,13 @@ export class Pedestrians {
       // robe (long garments) or hidden robe (scaled to zero)
       if (o.long) set(P.robe, m, o.legs);
       else { m2.makeScale(0, 0, 0); set(P.robe, m2, o.legs); }
+      if (P.hat) {
+        // kandura: white ghutra + black agal; abaya: black shayla; others: hair
+        const kandura = o.long && o.torso === 0xf4f4f0, abaya = o.long && !kandura;
+        set(P.hat, m, kandura ? 0xf6f6f2 : abaya ? 0x141414 : ped.hair || 0x2a1d14);
+        if (o.long) set(P.drape, m, kandura ? 0xf6f6f2 : 0x141414); else { m2.makeScale(0, 0, 0); set(P.drape, m2, 0); }
+        if (kandura) set(P.agal, m, 0x111111); else { m2.makeScale(0, 0, 0); set(P.agal, m2, 0); }
+      }
       const swing = Math.sin(ped.phase) * 0.55 * Math.min(1, ped.v / 1.1);
       const limb = (im, x, y, ang, hex) => {
         m2.makeRotationX(ang); m2.setPosition(x, y, 0);
@@ -293,8 +320,9 @@ export class Pedestrians {
       };
       limb(P.legL, -0.1, 0.88, swing, o.legs);
       limb(P.legR, 0.1, 0.88, -swing, o.legs);
-      limb(P.armL, -0.27, 1.44, -swing * 0.8, o.arms ?? ped.skin);
-      limb(P.armR, 0.27, 1.44, swing * 0.8, o.arms ?? ped.skin);
+      const ax = P.hat ? 0.235 : 0.27; // rounded torso is a little narrower than the box one
+      limb(P.armL, -ax, 1.44, -swing * 0.8, o.arms ?? ped.skin);
+      limb(P.armR, ax, 1.44, swing * 0.8, o.arms ?? ped.skin);
       i++;
     }
     for (const k in P) { const im = P[k]; im.count = i; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }

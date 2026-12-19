@@ -478,9 +478,16 @@ export class Scenery {
         spots.push({ p, dir: scale(rightOf(r.dir), -side), double: false });
       }
     }
-    const poleGeo = new THREE.CylinderGeometry(0.09, 0.14, 9, 6); poleGeo.translate(0, 4.5, 0);
-    const armGeo = new THREE.BoxGeometry(0.1, 0.1, 2.2); armGeo.translate(0, 8.8, 1.1);
-    const headGeo = new THREE.BoxGeometry(0.35, 0.15, 0.7); headGeo.translate(0, 8.7, 2.1);
+    let poleGeo, armGeo, headGeo;
+    if (GFX.pbr) { // tapered round pole, arm rising slightly, streamlined luminaire
+      poleGeo = new THREE.CylinderGeometry(0.07, 0.14, 9, 12); poleGeo.translate(0, 4.5, 0);
+      armGeo = new THREE.CylinderGeometry(0.04, 0.055, 2.3, 8); armGeo.rotateX(Math.PI / 2 - 0.14); armGeo.translate(0, 8.85, 1.1);
+      headGeo = new THREE.SphereGeometry(1, 16, 8); headGeo.scale(0.2, 0.085, 0.44); headGeo.translate(0, 9.02, 2.25);
+    } else {
+      poleGeo = new THREE.CylinderGeometry(0.09, 0.14, 9, 6); poleGeo.translate(0, 4.5, 0);
+      armGeo = new THREE.BoxGeometry(0.1, 0.1, 2.2); armGeo.translate(0, 8.8, 1.1);
+      headGeo = new THREE.BoxGeometry(0.35, 0.15, 0.7); headGeo.translate(0, 8.7, 2.1);
+    }
     const poleMat = mat({ color: 0x9aa0a6 }, MS.galv);
     const count = spots.reduce((s, x) => s + (x.double ? 2 : 1), 0);
     const pole = new THREE.InstancedMesh(poleGeo, poleMat, spots.length);
