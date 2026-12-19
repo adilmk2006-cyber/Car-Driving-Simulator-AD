@@ -33,8 +33,8 @@ Then open <http://localhost:8000>. (No Python? `npx http-server -p 8000` works t
 
 | Key | Action |
 | --- | --- |
-| W / ↑ | Accelerate (in R: brake) |
-| S / ↓ | Brake; hold when stopped to select Reverse |
+| W / ↑ | Accelerate (in R: brake; when stopped in R, release and hold W again for Drive) |
+| S / ↓ | Brake. Holding it at a red light keeps you in D (auto-hold engages). For Reverse: stop, release S, then press and hold S again |
 | A / D or ← / → | Steer |
 | Q / E | Left / right indicator (press again to cancel) |
 | H | Hazard lights |
@@ -75,6 +75,19 @@ The look and sound of the game were improved; the map, rules, controls and check
 - **Sound**: engine note that follows an automatic gearbox, tyre/road rumble and wind that rise with speed.
 - **Graphics quality** (Settings): High and Medium use the new lighting; Low keeps the simpler, faster
   lighting for slow computers (switching between them applies after reloading the page).
+
+## Physics checks
+
+- The car's physics runs in fixed steps of 1/120 s. Grip, kerb and sand drag, speed humps and collisions
+  are all worked out inside those steps, so the car behaves the same at 20 fps as at 144 fps. Below
+  30 fps the game takes several smaller steps per frame and keeps real time down to 10 fps (it used to
+  slow down below 20 fps).
+- Measured: 0-100 km/h in 8.5 s; full braking from 60 km/h stops in 15 m (about 0.9 g, plus your
+  reaction distance in real life); turning circle about 5.9 m; gentle, controllable steering at speed.
+- Fixed: holding the brake at a red light used to switch the car into reverse after half a second. Now
+  the car stays in D and auto-hold engages. To reverse, stop, release S and press it again.
+- Brake lights come on whenever the brake pedal is pressed, also when stopped.
+- In chase view the body dips when braking, squats when accelerating and leans in turns (visual only).
 
 ## Phase 2: handbook update
 
@@ -147,7 +160,7 @@ figure was taken from it (see [About fines and black points](#about-fines-and-bl
 
 ## Phase 1: what was in the first build
 
-- **Car**: bicycle-model physics with weight transfer, tyre grip, automatic gearbox with Drive/Reverse,
+- **Car**: bicycle-model physics with tyre grip, automatic gearbox with Drive/Reverse,
   auto-hold, handbrake, speed-sensitive keyboard steering, analog gamepad steering.
 - **Driver's seat view** (default): dashboard with km/h speedometer, turning steering wheel, blinking
   indicator lamps, gear and hold lights, plus **live rear-view and side mirrors** (render-to-texture).

@@ -34,7 +34,7 @@ export class PlayerCar {
     for (const [k, p] of Object.entries(L)) {
       if (k === 'barL' || k === 'barR') continue; // roof light bar: emergency vehicles only
       const m = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0x222222, toneMapped: false }));
-      m.position.set(p[0], p[1], p[2]); m.layers.set(LAYER.PLAYER_EXTERIOR); this.root.add(m); this.lamps[k] = m;
+      m.position.set(p[0], p[1], p[2]); m.layers.set(LAYER.PLAYER_EXTERIOR); this.body.add(m); this.lamps[k] = m; // lamps move with the body
     }
     // cockpit
     this.cockpit = new Cockpit(this.paint);
@@ -158,6 +158,18 @@ export class PlayerCar {
     this.root.position.set(this.phys.x, b ? b.heave : 0, this.phys.z);
     this.root.rotation.order = 'YXZ';
     this.root.rotation.set(b ? b.pitch : 0, this.phys.yaw, 0);
+    // body motion on the suspension (exterior only): nose dives under braking, squats when accelerating,
+    // leans out of turns. A damped spring, so it settles smoothly.
+    {
+      const now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0, now - (this._bodyT || now))); this._bodyT = now;
+      const S = this._susp || (this._susp = { p: 0, pv: 0, r: 0, rv: 0 });
+      const tp = clamp(this.phys.longAccel * 0.0035, -0.032, 0.014), tr = clamp(-this.phys.latAccel * 0.0038, -0.03, 0.03);
+      const w = 9, z = 0.75; // natural frequency (rad/s) and damping ratio
+      S.pv += (w * w * (tp - S.p) - 2 * z * w * S.pv) * dt; S.p += S.pv * dt;
+      S.rv += (w * w * (tr - S.r) - 2 * z * w * S.rv) * dt; S.r += S.rv * dt;
+      this.body.position.y = Math.abs(S.r) * 0.3; // keep the low side off the road while leaning
+      this.body.rotation.set(S.p, 0, S.r);
+    }
     this.cockpit.setSteer(this.phys.steer);
     // lamps
     const amber = 0xffa000, off = 0x2a2a2a;
@@ -165,7 +177,7 @@ export class PlayerCar {
     const rightOn = this.blink && (this.indicator === 'right' || this.hazard);
     this.lamps.indFL.material.color.setHex(leftOn ? amber : off); this.lamps.indRL.material.color.setHex(leftOn ? amber : off);
     this.lamps.indFR.material.color.setHex(rightOn ? amber : off); this.lamps.indRR.material.color.setHex(rightOn ? amber : off);
-    const braking = this.phys.longAccel < -1.0 || (this.phys.autoHold);
+    const braking = this.phys.braking || this.phys.autoHold || this.phys.longAccel < -3.0; // pedal pressed, held, or hard deceleration
     this.lamps.brakeL.material.color.setHex(braking ? 0xff1a1a : 0x4a0a0a); this.lamps.brakeR.material.color.setHex(braking ? 0xff1a1a : 0x4a0a0a);
   }
 

@@ -25,7 +25,7 @@ export class CarPhysics {
   reset(x, z, yaw) {
     this.x = x; this.z = z; this.yaw = yaw;
     this.v = 0; this.steer = 0; this.gear = 'D';
-    this.autoHold = false; this.holdTimer = 0; this.revTimer = 0;
+    this.autoHold = false; this.holdTimer = 0; this.revTimer = 0; this.pedalLock = false; this.braking = false;
     this.yawRate = 0; this.latAccel = 0; this.longAccel = 0; this.skid = false;
     this.odometer = 0;
   }
@@ -37,16 +37,23 @@ export class CarPhysics {
     const mu = env.mu ?? 0.95;
     const wPedal = input.throttle || 0, sPedal = input.brakePedal || 0;
     // ---- gear logic: W = forward pedal, S = backward pedal (automatic) ----
+    // Holding the brake pedal while stopped selects the other direction, but a press that was used to bring
+    // the car to a stop never does: at a red light the car stays in gear (and auto-hold engages). To change
+    // direction, release the pedal and press it again while stopped.
     let throttle = 0, brake = 0;
+    const brakePedal = this.gear === 'D' ? sPedal : wPedal, otherPedal = this.gear === 'D' ? wPedal : sPedal;
+    if (brakePedal <= 0.1) this.pedalLock = false;
+    else if (Math.abs(this.v) > 0.3) this.pedalLock = true;
     if (this.gear === 'D') {
       throttle = wPedal; brake = sPedal;
-      if (sPedal > 0.5 && Math.abs(this.v) < 0.15 && wPedal === 0) { this.revTimer += dt; if (this.revTimer > 0.45) { this.gear = 'R'; this.revTimer = 0; this.autoHold = false; } }
+      if (sPedal > 0.5 && Math.abs(this.v) < 0.15 && otherPedal === 0 && !this.pedalLock) { this.revTimer += dt; if (this.revTimer > 0.45) { this.gear = 'R'; this.revTimer = 0; this.autoHold = false; } }
       else this.revTimer = 0;
     } else { // R
       throttle = sPedal; brake = wPedal;
-      if (wPedal > 0.5 && Math.abs(this.v) < 0.15 && sPedal === 0) { this.revTimer += dt; if (this.revTimer > 0.2) { this.gear = 'D'; this.revTimer = 0; } }
+      if (wPedal > 0.5 && Math.abs(this.v) < 0.15 && otherPedal === 0 && !this.pedalLock) { this.revTimer += dt; if (this.revTimer > 0.2) { this.gear = 'D'; this.revTimer = 0; this.autoHold = false; } }
       else this.revTimer = 0;
     }
+    this.braking = brake > 0.05;
     // ---- auto hold ----
     if (env.autoHoldEnabled !== false) {
       if (Math.abs(this.v) < 0.05 && brake > 0.2) { this.holdTimer += dt; if (this.holdTimer > 0.6) this.autoHold = true; }

@@ -1,7 +1,7 @@
 // Keyboard, mouse (head look) and Gamepad API input.
 export const CONTROLS_HELP = [
-  ['W / ↑', 'Accelerate (in R: brake)'],
-  ['S / ↓', 'Brake. Hold when stopped to select Reverse'],
+  ['W / ↑', 'Accelerate (in R: brake; stopped in R: release, then hold W again for Drive)'],
+  ['S / ↓', 'Brake (keep holding at a red light: the car stays in D and auto-hold engages). For Reverse: stop, release S, then press and hold S again'],
   ['A / D or ← / →', 'Steer left / right'],
   ['Q / E', 'Left / right indicator (press again to cancel)'],
   ['H', 'Hazard lights'],

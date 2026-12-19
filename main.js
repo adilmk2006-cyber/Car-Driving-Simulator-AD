@@ -179,7 +179,7 @@ async function boot() {
     engine.reset(state.now);
     engine.setChecklist(checklist);
     recorder.reset();
-    toasts.clear(); explainQueue.length = 0;
+    toasts.clear(); explainQueue.length = 0; colCooldown.clear();
     traffic.vehicles = traffic.vehicles.filter((v) => !v.emergency);
     traffic.nextEmergencyAt = traffic.time + 70 + Math.random() * 40; // first ambulance after about 70-110 s
     state.t0 = state.now; state.mode = 'driving'; state.paused = false;
@@ -321,24 +321,30 @@ async function boot() {
     let inp = input.poll(dt);
     if (window.__autopilot) inp = { ...inp, ...window.__autopilot(dt) }; // test hook (automated tests only)
     player.updateHead(dt, inp, now, rig.mode);
-    const sf = net.surfaceAt(player.x, player.z);
-    const offroad = sf === SURF.NONE && !scenery.isPaved(player.x, player.z);
-    const env = { mu: offroad ? 0.6 : 0.95, autoHoldEnabled: settings.autoHold };
-    const n = Math.max(1, Math.ceil(dt / PHYS_DT));
-    for (let i = 0; i < n; i++) player.update(dt / n, inp, env, now);
-    // kerbs / sand slow the car
-    const kerb = sf === SURF.SIDEWALK || sf === SURF.ISLAND;
-    if (offroad || kerb) player.phys.v *= 1 - (kerb ? 0.9 : 0.5) * dt;
-    // speed humps lift the axles: body heave and pitch (exaggerated with speed so a fast crossing is felt)
-    {
-      const ph = player.phys, wb = ph.wheelbase || 2.7, fx = -Math.sin(ph.yaw), fz = -Math.cos(ph.yaw);
-      const hy = (x, z) => { const h = net.humpAt(x, z); if (!h) return 0; const L2 = h.hump.len / 2; return h.hump.height * clamp((L2 - Math.abs(h.a)) / (L2 * 0.55), 0, 1); };
-      const yF = hy(ph.x + fx * wb / 2, ph.z + fz * wb / 2), yR = hy(ph.x - fx * wb / 2, ph.z - fz * wb / 2);
-      const k = 1 + Math.min(2.5, Math.abs(ph.v) * 3.6 / 20);
-      player.bump = { heave: (yF + yR) / 2 * k, pitch: Math.atan2(yF - yR, wb) * k };
-      if ((yF > 0 || yR > 0) && Math.abs(ph.v) > 7) ph.v *= 1 - 0.6 * dt; // a fast crossing scrubs speed
+    // Physics runs in fixed sub-steps of at most 1/120 s whatever the frame rate. Grip, kerb and sand drag,
+    // speed humps and collisions are all evaluated inside each sub-step, so a crash or a kerb strike behaves
+    // the same at 20 fps as at 144 fps.
+    const ph = player.phys, wb = ph.wheelbase || 2.7;
+    const hy = (x, z) => { const h = net.humpAt(x, z); if (!h) return 0; const L2 = h.hump.len / 2; return h.hump.height * clamp((L2 - Math.abs(h.a)) / (L2 * 0.55), 0, 1); };
+    const n = Math.max(1, Math.ceil(dt / PHYS_DT)), h = dt / n;
+    let yF = 0, yR = 0;
+    for (let i = 0; i < n; i++) {
+      const sf = net.surfaceAt(ph.x, ph.z);
+      const offroad = sf === SURF.NONE && !scenery.isPaved(ph.x, ph.z);
+      const kerb = sf === SURF.SIDEWALK || sf === SURF.ISLAND;
+      player.update(h, inp, { mu: offroad ? 0.6 : 0.95, autoHoldEnabled: settings.autoHold }, now);
+      // kerbs / sand slow the car
+      if (offroad || kerb) ph.v *= Math.exp(-(kerb ? 0.9 : 0.5) * h);
+      // speed humps: a fast crossing scrubs speed
+      const fx = -Math.sin(ph.yaw), fz = -Math.cos(ph.yaw);
+      yF = hy(ph.x + fx * wb / 2, ph.z + fz * wb / 2); yR = hy(ph.x - fx * wb / 2, ph.z - fz * wb / 2);
+      if ((yF > 0 || yR > 0) && Math.abs(ph.v) > 7) ph.v *= Math.exp(-0.6 * h);
+      collide(h);
     }
-    collide(dt);
+    // speed humps lift the axles: body heave and pitch (exaggerated with speed so a fast crossing is felt)
+    const kb = 1 + Math.min(2.5, Math.abs(ph.v) * 3.6 / 20);
+    player.bump = { heave: (yF + yR) / 2 * kb, pitch: Math.atan2(yF - yR, wb) * kb };
+    player._sync();
     playerProxy.x = player.x; playerProxy.z = player.z; playerProxy.yaw = player.yaw; playerProxy.v = player.phys.v;
     playerProxy.dir = { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) };
     // where the player is on the network, so AI give-way decisions account for the player too
@@ -377,10 +383,16 @@ async function boot() {
     if (state.paused || state.mode !== 'driving') sfx.siren(0);
   }
 
+  // Advance the game by one displayed frame. On a slow computer (under 30 fps) the frame is simulated in
+  // several steps of at most 1/30 s, so the game keeps real time down to 10 fps instead of slowing down.
+  function advance(frameDt) {
+    let rem = frameDt;
+    while (rem > 1e-6) { const h = Math.min(1 / 30, rem); simulate(h); rem -= h; }
+  }
   function frame(ts) {
-    const dt = Math.min(0.05, Math.max(0.0001, (ts - last) / 1000));
+    const dt = Math.min(0.1, Math.max(0.0001, (ts - last) / 1000));
     last = ts; frameN++;
-    simulate(dt);
+    advance(dt);
     // camera & render
     let cam;
     if (state.mode === 'driving') {
@@ -410,7 +422,7 @@ async function boot() {
   menus.main();
   requestAnimationFrame(frame);
   // expose for debugging / automated tests
-  window.__sim = { state, player, traffic, peds, engine, net, signals, menus, startDrive, endDrive, simulate, renderer, scene, rig, settings, db, recorder, input };
+  window.__sim = { state, player, traffic, peds, engine, net, signals, menus, startDrive, endDrive, simulate, advance, renderer, scene, rig, settings, db, recorder, input };
 }
 
 boot().catch((e) => { console.error(e); setMsg('Could not start: ' + e.message + (location.protocol === 'file:' ? ' — open the simulator through a local web server (see README).' : '')); });
