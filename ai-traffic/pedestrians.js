@@ -3,6 +3,7 @@
 // They report crossing occupancy (crossing.pedsOn / crossing.waiting) so AI drivers and the rules engine
 // can react. Rendered as instanced low-poly figures (body, head, two legs, two arms).
 import * as THREE from 'three';
+import { mat as gmat, blobShadowMesh } from '../core/gfx.js';
 import { makeRng, dist, rightOf, dirToHeading, clamp } from '../core/math2d.js';
 import { SURF } from '../world/roadNetwork.js';
 
@@ -33,7 +34,7 @@ export class Pedestrians {
   }
 
   _buildRendering(cap) {
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const mat = gmat({ color: 0xffffff }, { roughness: 0.85 });
     const mk = (geo) => {
       const im = new THREE.InstancedMesh(geo, mat, cap);
       im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
@@ -49,6 +50,7 @@ export class Pedestrians {
       armL: mk(box(0.1, 0.64, 0.11, -0.3)),
       armR: mk(box(0.1, 0.64, 0.11, -0.3))
     };
+    this.blobs = blobShadowMesh(cap, 0.55); this.scene.add(this.blobs); this._bs = new THREE.Vector3(0.75, 1, 0.75); this._bq = new THREE.Quaternion();
     this._m = new THREE.Matrix4(); this._m2 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
     this._v = new THREE.Vector3(); this._one = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color();
   }
@@ -274,6 +276,8 @@ export class Pedestrians {
       const fall = ped.hit ? Math.min(1, ped.hitT * 3) * (Math.PI / 2) : 0;
       e.set(-fall, ped.yaw, 0, 'YXZ'); q.setFromEuler(e);
       v.set(ped.x, 0.04 + (ped.hit ? 0.12 : 0), ped.z);
+      v.y = 0.045; m.compose(v, this._bq, this._bs); this.blobs.setMatrixAt(i, m);
+      v.set(ped.x, 0.04 + (ped.hit ? 0.12 : 0), ped.z);
       m.compose(v, q, one);
       const o = ped.outfit;
       set(P.torso, m, o.torso);
@@ -294,6 +298,7 @@ export class Pedestrians {
       i++;
     }
     for (const k in P) { const im = P[k]; im.count = i; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
+    this.blobs.count = i; this.blobs.instanceMatrix.needsUpdate = true;
   }
 
   snapshot() { return this.list.map((p) => ({ x: p.x, z: p.z, hit: p.hit, j: p.jaywalking })); }

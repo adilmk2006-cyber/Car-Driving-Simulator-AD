@@ -4,6 +4,7 @@ import { CarPhysics } from './carPhysics.js';
 import { vehicleGeometry, lampLayout, VEHICLE_SPECS } from './carModels.js';
 import { Cockpit, EYE, MIRRORS, mirrorAngles } from './cockpit.js';
 import { LAYER } from '../core/layers.js';
+import { vertexSurfMaterial, blobShadowTexture } from '../core/gfx.js';
 import { clamp, wrapAngle } from '../core/math2d.js';
 
 const BLINK_PERIOD = 0.72;
@@ -18,16 +19,21 @@ export class PlayerCar {
     scene.add(this.root);
     this.paint = 0xf5f5f7;
     // exterior (visible in chase/top views and in the side mirrors)
-    const body = new THREE.Mesh(vehicleGeometry('sedan'), new THREE.MeshLambertMaterial({ vertexColors: true, color: this.paint }));
+    const body = new THREE.Mesh(vehicleGeometry('sedan'), vertexSurfMaterial({ vertexColors: true, color: this.paint }));
     body.castShadow = true; body.layers.set(LAYER.PLAYER_EXTERIOR);
     this.root.add(body);
     this.body = body;
+    // soft contact shadow (stays on the road when the body heaves over a hump)
+    const sg = new THREE.PlaneGeometry(spec.width * 1.18, spec.length * 1.06); sg.rotateX(-Math.PI / 2);
+    this.blob = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -8, toneMapped: false, fog: false }));
+    this.blob.renderOrder = 1; this.blob.position.y = 0.085; this.root.add(this.blob);
     // exterior lamps
     this.lamps = {};
     const L = lampLayout('sedan');
     const lampGeo = new THREE.BoxGeometry(0.16, 0.1, 0.04);
     for (const [k, p] of Object.entries(L)) {
-      const m = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0x222222 }));
+      if (k === 'barL' || k === 'barR') continue; // roof light bar: emergency vehicles only
+      const m = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0x222222, toneMapped: false }));
       m.position.set(p[0], p[1], p[2]); m.layers.set(LAYER.PLAYER_EXTERIOR); this.root.add(m); this.lamps[k] = m;
     }
     // cockpit

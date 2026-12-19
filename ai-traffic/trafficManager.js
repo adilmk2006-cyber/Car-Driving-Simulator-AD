@@ -3,6 +3,7 @@
 // and include some realistic bad drivers (see driverProfiles.js). Rendered with instancing.
 import * as THREE from 'three';
 import { vehicleGeometry, lampLayout, VEHICLE_SPECS, CAR_COLOURS } from '../vehicles/carModels.js';
+import { vertexSurfMaterial, blobShadowMesh } from '../core/gfx.js';
 import { PROFILES, pickProfile, range } from './driverProfiles.js';
 import { makeRng, dist, rightOf, dirToHeading, clamp, smoothstep, ringAngleOf, ringPoint, DEG } from '../core/math2d.js';
 
@@ -17,16 +18,15 @@ let nextId = 1;
 
 // Instance colour tints only the white "paint" vertices, so glass, tyres and lamps keep their colours.
 export function paintTintMaterial() {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-  m.onBeforeCompile = (sh) => {
+  const tint = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
 #if defined( USE_INSTANCING_COLOR ) && defined( USE_COLOR )
   float paintMask = step( 0.985, min( color.r, min( color.g, color.b ) ) );
   vColor.rgb = mix( color, color * instanceColor.rgb, paintMask );
 #endif`);
   };
-  m.customProgramCacheKey = () => 'paintTint';
-  return m;
+  // per-vertex roughness/metalness (paint, glass, chrome, tyres) on medium/high quality
+  return vertexSurfMaterial({ vertexColors: true }, tint, 'paintTint');
 }
 
 export class TrafficManager {
@@ -47,18 +47,23 @@ export class TrafficManager {
   // ---------------------------------------------------------------------------- rendering
   _buildRendering(cap) {
     this.cap = cap;
-    this.meshes = {};
+    // two levels of detail per type: detailed models near the player, simplified ones further away
+    this.meshes = {}; this.meshesFar = {};
+    const paint = paintTintMaterial();
     for (const t of TYPES) {
-      const im = new THREE.InstancedMesh(vehicleGeometry(t), paintTintMaterial(), cap);
-      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
-      im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = false; im.name = 'traffic:' + t;
-      this.scene.add(im); this.meshes[t] = im;
+      for (const [lod, store, tag] of [[1, this.meshes, ''], [0, this.meshesFar, ':far']]) {
+        const im = new THREE.InstancedMesh(vehicleGeometry(t, lod), paint, cap);
+        im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+        im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = false; im.name = 'traffic:' + t + tag;
+        this.scene.add(im); store[t] = im;
+      }
     }
     const lampGeo = new THREE.BoxGeometry(0.2, 0.11, 0.05);
-    this.lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), cap * 8);
+    this.lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), cap * 8);
     this.lamps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 24), 3);
     this.lamps.count = 0; this.lamps.frustumCulled = false;
     this.scene.add(this.lamps);
+    this.blobs = blobShadowMesh(cap); this.scene.add(this.blobs); this._blobS = new THREE.Vector3();
     this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color();
   }
 
@@ -675,14 +680,20 @@ export class TrafficManager {
   }
 
   _render() {
-    const counts = {}; for (const t of TYPES) counts[t] = 0;
+    const counts = {}, countsFar = {}; for (const t of TYPES) { counts[t] = 0; countsFar[t] = 0; }
+    const P = this.player;
     const m4 = this._m4, q = this._q, e = this._e, pos = this._p, scl = this._s, col = this._c;
-    let li = 0;
+    let li = 0, bi = 0;
     for (const v of this.vehicles) {
-      const im = this.meshes[v.type]; const i = counts[v.type]++;
+      const far = P && (v.x - P.x) ** 2 + (v.z - P.z) ** 2 > 75 * 75;
+      const im = far ? this.meshesFar[v.type] : this.meshes[v.type];
+      const i = far ? countsFar[v.type]++ : counts[v.type]++;
       e.set(0, v.yaw, 0); q.setFromEuler(e); pos.set(v.x, 0.02, v.z);
       m4.compose(pos, q, scl); im.setMatrixAt(i, m4);
       col.setHex(v.color); im.setColorAt(i, col);
+      // soft contact shadow under the body
+      pos.set(v.x, 0.085, v.z); this._blobS.set(v.spec.width * 1.18, 1, v.spec.length * 1.06);
+      m4.compose(pos, q, this._blobS); this.blobs.setMatrixAt(bi++, m4);
       // lamps
       const L = lampLayout(v.type);
       const blink = v.blinkT < 0.36;
@@ -704,10 +715,12 @@ export class TrafficManager {
       put(L.brakeL, v.braking ? 0xff1a1a : 0x4a0808); put(L.brakeR, v.braking ? 0xff1a1a : 0x4a0808);
     }
     for (const t of TYPES) {
-      const im = this.meshes[t]; im.count = counts[t];
-      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      for (const [im, n] of [[this.meshes[t], counts[t]], [this.meshesFar[t], countsFar[t]]]) {
+        im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      }
     }
     this.lamps.count = li; this.lamps.instanceMatrix.needsUpdate = true; this.lamps.instanceColor.needsUpdate = true;
+    this.blobs.count = bi; this.blobs.instanceMatrix.needsUpdate = true;
   }
 
   // collision from the player

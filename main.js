@@ -25,6 +25,7 @@ import { Menus } from './ui/menus.js';
 import { ReplayViewer } from './ui/replay.js';
 import { buildMapImage } from './ui/mapRender.js';
 import { fmtTime } from './ui/report.js';
+import { GFX, setGfxQuality } from './core/gfx.js';
 
 const loadingMsg = document.getElementById('loading-msg');
 const setMsg = (t) => { loadingMsg.textContent = t; };
@@ -42,8 +43,14 @@ async function boot() {
 
   // ---------------------------------------------------------------- renderer & scene
   const canvas = document.getElementById('gl');
+  setGfxQuality(settings.quality); // materials and lighting are chosen once, when the page loads
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality !== 'low', powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  if (GFX.pbr) {
+    // filmic tone mapping: bright sky and sunlit concrete without washed-out colours
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+  }
   renderer.shadowMap.enabled = settings.shadows && settings.quality !== 'low';
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const applyPixelRatio = () => renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.quality === 'high' ? 2 : settings.quality === 'medium' ? 1.5 : 1));
@@ -59,6 +66,7 @@ async function boot() {
   const signals = new SignalSystem(net, scene);
   setMsg('Building the city…'); await nextFrame();
   const scenery = new Scenery(net, scene, settings.quality);
+  scenery.makeEnvironment(renderer);
 
   setMsg('Preparing your car…'); await nextFrame();
   const player = new PlayerCar(scene, settings);
@@ -354,6 +362,7 @@ async function boot() {
       if (driving) inp = stepDriving(dt);
       signals.update(dt);
       signsGroup.userData.update(dt);
+      scenery.update(dt);
       traffic.emergencyEnabled = driving && settings.emergencyVehicles !== false;
       traffic.update(dt, state.now);
       peds.update(dt);

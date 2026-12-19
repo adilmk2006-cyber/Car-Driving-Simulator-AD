@@ -2,6 +2,7 @@
 // Abu Dhabi style "split phasing": each approach gets its own green (all movements incl. left and U-turn),
 // followed by an all-red pedestrian phase where every crosswalk shows the green man.
 import * as THREE from 'three';
+import { GFX, mat, SURF as MS } from '../core/gfx.js';
 import { add, scale, rightOf, dirToHeading } from '../core/math2d.js';
 
 const AMBER = 3.0, ALL_RED = 2.0;
@@ -82,17 +83,35 @@ const poleGeo = new THREE.CylinderGeometry(0.08, 0.1, 1, 8); poleGeo.translate(0
 const OFF = { red: 0x2a0a0a, amber: 0x2a1c05, green: 0x062a12 };
 const ON = { red: 0xff2a1a, amber: 0xffa600, green: 0x2bff6a };
 
+// soft halo drawn in front of a lit lamp (only from the front, like the real light)
+let glowTex = null;
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  glowTex = new THREE.CanvasTexture(c); return glowTex;
+}
+const glowGeo = new THREE.PlaneGeometry(0.75, 0.75);
+let housingMat = null;
 function makeHead() {
   const g = new THREE.Group();
-  const housing = new THREE.Mesh(housingGeo, new THREE.MeshLambertMaterial({ color: 0x1b1d20 }));
+  housingMat = housingMat || mat({ color: 0x1b1d20 }, MS.plastic);
+  const housing = new THREE.Mesh(housingGeo, housingMat);
+  housing.castShadow = GFX.pbr;
   g.add(housing);
-  const lamps = {};
+  const lamps = {}, glows = {};
   [['red', 0.29], ['amber', 0], ['green', -0.29]].forEach(([k, y]) => {
-    const m = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: OFF[k] }));
+    const m = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: OFF[k], toneMapped: false }));
     m.position.set(0, y, 0.112); g.add(m); lamps[k] = m;
     const v = new THREE.Mesh(visorGeo, housing.material); v.position.set(0, y + 0.14, 0.2); g.add(v);
+    if (GFX.pbr) {
+      const gl = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: glowTexture(), color: ON[k], transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
+      gl.position.set(0, y, 0.13); gl.visible = false; gl.renderOrder = 2; g.add(gl); glows[k] = gl;
+    }
   });
-  g.userData.lamps = lamps;
+  g.userData.lamps = lamps; g.userData.glows = glows;
   return g;
 }
 
@@ -129,7 +148,7 @@ export class SignalSystem {
     this.flash = 0;
   }
   _buildNode(node, ctrl) {
-    const poleMat = new THREE.MeshLambertMaterial({ color: 0x5d6166 });
+    const poleMat = mat({ color: 0x5d6166 }, MS.galv);
     for (const arm of node.armList) {
       const ins = arm.inLanes; if (!ins || !ins.length) continue;
       const dIn = scale(arm.dir, -1), r = rightOf(dIn);
@@ -168,11 +187,11 @@ export class SignalSystem {
         const l = Math.hypot(d.x, d.z); d.x /= l; d.z /= l;
         const p = add(end, scale(cr.roadDir, cr.width / 2 + 0.6));
         this._pole(p, 2.6, poleMat);
-        const mat = new THREE.MeshBasicMaterial({ map: this.pedTex.dont });
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.32), mat);
+        const pm = new THREE.MeshBasicMaterial({ map: this.pedTex.dont, toneMapped: false });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.32), pm);
         // face pedestrians waiting at the other end
         m.position.set(p.x, 2.4, p.z); m.rotation.y = dirToHeading(scale(d, -1));
-        const box = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.12), new THREE.MeshLambertMaterial({ color: 0x1b1d20 }));
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.12), housingMat || mat({ color: 0x1b1d20 }, MS.plastic));
         box.position.set(p.x - d.x * 0.07, 2.4, p.z - d.z * 0.07); box.rotation.y = m.rotation.y;
         this.group.add(box, m);
         this.pedHeads.push({ mesh: m, ctrl });
@@ -191,6 +210,8 @@ export class SignalSystem {
       L.red.material.color.setHex(st === 'red' ? ON.red : OFF.red);
       L.amber.material.color.setHex(st === 'amber' ? ON.amber : OFF.amber);
       L.green.material.color.setHex(st === 'green' ? ON.green : OFF.green);
+      const G = h.group.userData.glows;
+      if (G.red) { G.red.visible = st === 'red'; G.amber.visible = st === 'amber'; G.green.visible = st === 'green'; }
     }
     for (const p of this.pedHeads) {
       const st = p.ctrl.pedState();

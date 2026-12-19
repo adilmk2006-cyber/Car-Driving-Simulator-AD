@@ -2,7 +2,8 @@
 // from the RoadNetwork. Everything is merged into a handful of draw calls.
 import * as THREE from 'three';
 import { add, sub, scale, rightOf, norm, dist, dot, Polyline, ringPoint, DEG, TAU } from '../core/math2d.js';
-import { asphaltTexture, paverTexture, grassTexture, markingAtlas, MARK_CELLS } from './textures.js';
+import { asphaltTexture, paverTexture, grassTexture, markingAtlas, MARK_CELLS, asphaltSurface } from './textures.js';
+import { mat, SURF as MS } from '../core/gfx.js';
 import { SURF } from './roadNetwork.js';
 
 export const Y = { ground: 0, sidewalk: 0.03, road: 0.06, mark: 0.075, decal: 0.078, island: 0.2, kerb: 0.15 };
@@ -107,7 +108,7 @@ export function buildRoadMeshes(net, quality = 'medium') {
     for (let i = 0; i < arc.length - 1; i++) asph.triUp(k, arc[i], arc[i + 1]);
   }
   const asphTex = asphaltTexture();
-  const asphMat = new THREE.MeshLambertMaterial({ map: asphTex, color: 0xffffff });
+  const asphMat = mat({ map: asphTex, color: 0xffffff }, asphaltSurface());
   const asphMesh = new THREE.Mesh(asph.build(), asphMat); asphMesh.receiveShadow = true; asphMesh.name = 'asphalt';
   group.add(asphMesh);
 
@@ -116,7 +117,7 @@ export function buildRoadMeshes(net, quality = 'medium') {
   for (const r of S.sidewalkRects) pav.rect(r.center, r.dir, r.halfLen, r.halfW, Y.sidewalk, uvP, [1, 1, 1]);
   for (const c of S.curves) pav.ribbon(c.pts, c.hw + SW, c.hw + SW, Y.sidewalk, uvP, [1, 1, 1]);
   for (const g of S.rings) pav.annulus(g.c, g.r1 - 0.5, g.r1 + SW, Y.sidewalk, uvP, [1, 1, 1]);
-  const pavMesh = new THREE.Mesh(pav.build(), new THREE.MeshLambertMaterial({ map: paverTexture() }));
+  const pavMesh = new THREE.Mesh(pav.build(), mat({ map: paverTexture() }, { roughness: 0.86 }));
   pavMesh.receiveShadow = true; pavMesh.name = 'pavement';
   group.add(pavMesh);
 
@@ -145,7 +146,7 @@ export function buildRoadMeshes(net, quality = 'medium') {
     const wallPts = side > 0 ? off : off.slice().reverse();
     kerb.wall(wallPts, Y.road - 0.02, Y.kerb, (s) => kerbColor(Math.floor(s)));
   }
-  const kerbMesh = new THREE.Mesh(kerb.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const kerbMesh = new THREE.Mesh(kerb.build(), mat({ vertexColors: true, side: THREE.DoubleSide }, MS.paint));
   kerbMesh.name = 'kerbs';
   group.add(kerbMesh);
 
@@ -165,10 +166,10 @@ export function buildRoadMeshes(net, quality = 'medium') {
     const pts = []; for (let k = 0; k <= 64; k++) pts.push(ringPoint(i.c, i.r, (k / 64) * TAU));
     islSide.wall(pts, Y.road - 0.02, Y.island + 0.05, (s) => kerbColor(Math.floor(s)));
   }
-  const islMesh = new THREE.Mesh(isl.build(), new THREE.MeshLambertMaterial({ map: grassTexture() }));
+  const islMesh = new THREE.Mesh(isl.build(), mat({ map: grassTexture() }, { roughness: 0.97 }));
   islMesh.receiveShadow = true; islMesh.name = 'islands';
   group.add(islMesh);
-  const islSideMesh = new THREE.Mesh(islSide.build(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const islSideMesh = new THREE.Mesh(islSide.build(), mat({ vertexColors: true, side: THREE.DoubleSide }, MS.paint));
   group.add(islSideMesh);
 
   // ---------------- painted markings ----------------
@@ -296,7 +297,7 @@ export function buildRoadMeshes(net, quality = 'medium') {
       line(ringPoint(c, r, t0), ringPoint(c, r, t1), 0.15, WHITE);
     }
   }
-  const mkMesh = new THREE.Mesh(mk.build(), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  const mkMesh = new THREE.Mesh(mk.build(), mat({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, MS.paint));
   mkMesh.name = 'markings'; mkMesh.receiveShadow = true;
   group.add(mkMesh);
 
@@ -344,7 +345,7 @@ export function buildRoadMeshes(net, quality = 'medium') {
     if (MARK_CELLS[key] === undefined || lane.poly.length < 60) continue;
     decal(MARK_CELLS[key], lane.poly.pointAt(16), lane.dir, 2.0, 4.6);
   }
-  const dcMesh = new THREE.Mesh(dc.build(), new THREE.MeshLambertMaterial({ map: markingAtlas(), transparent: true, alphaTest: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+  const dcMesh = new THREE.Mesh(dc.build(), mat({ map: markingAtlas(), transparent: true, alphaTest: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }, MS.paint));
   dcMesh.name = 'decals'; dcMesh.renderOrder = 1;
   group.add(dcMesh);
 
@@ -370,7 +371,7 @@ export function buildRoadMeshes(net, quality = 'medium') {
         }
       }
     }
-    const hm = new THREE.Mesh(hb.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const hm = new THREE.Mesh(hb.build(), mat({ vertexColors: true }, MS.paint));
     hm.receiveShadow = true; hm.name = 'humps';
     group.add(hm);
   }

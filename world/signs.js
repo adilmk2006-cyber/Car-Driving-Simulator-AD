@@ -2,6 +2,7 @@
 // them with instancing (one InstancedMesh per sign type), plus bilingual street-name plates and the
 // flashing amber beacons at zebra crossings (handbook §1.10: one flashing amber light marks a crossing).
 import * as THREE from 'three';
+import { GFX, mat, SURF as MS } from '../core/gfx.js';
 import { add, scale, rightOf, leftOf, dirToHeading, dist } from '../core/math2d.js';
 import { SIGN_TYPES, signCanvas, toArabicDigits } from './signCatalog.js';
 import { isBoxNode } from './roadNetwork.js';
@@ -182,8 +183,9 @@ export function buildSigns(net) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
   for (const [type, list] of byType) {
     const tex = signTextures(type);
-    const fm = new THREE.MeshLambertMaterial({ map: tex.front, alphaTest: 0.5, side: THREE.FrontSide });
-    const bm = new THREE.MeshLambertMaterial({ map: tex.back, alphaTest: 0.5, side: THREE.FrontSide });
+    // sign faces are retro-reflective: a little self-illumination keeps their colours bright in any light
+    const fm = mat({ map: tex.front, alphaTest: 0.5, side: THREE.FrontSide, ...(GFX.pbr ? { emissive: 0xffffff, emissiveMap: tex.front, emissiveIntensity: 0.32 } : {}) }, MS.sign);
+    const bm = mat({ map: tex.back, alphaTest: 0.5, side: THREE.FrontSide }, MS.galv);
     const front = new THREE.InstancedMesh(plane, fm, list.length), back = new THREE.InstancedMesh(plane, bm, list.length);
     list.forEach((s, i) => {
       e.set(0, s.yaw, 0); q.setFromEuler(e);
@@ -199,7 +201,8 @@ export function buildSigns(net) {
   }
   // poles (instanced)
   const poleGeo = new THREE.CylinderGeometry(0.04, 0.04, 1, 6); poleGeo.translate(0, 0.5, 0);
-  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: 0x8a8f94 }), plan.length);
+  const poles = new THREE.InstancedMesh(poleGeo, mat({ color: 0x8a8f94 }, MS.galv), plan.length);
+  poles.castShadow = GFX.pbr;
   plan.forEach((s, i) => {
     const d = { x: Math.sin(s.yaw), z: Math.cos(s.yaw) };
     m4.compose(pos.set(s.x - d.x * 0.05, 0, s.z - d.z * 0.05), q.identity(), scl.set(1, s.h + s.size * 0.1, 1));
@@ -208,15 +211,15 @@ export function buildSigns(net) {
   group.add(poles);
   // street-name plates
   for (const n of planStreetNames(net)) {
-    const mat = new THREE.MeshLambertMaterial({ map: nameTexture(n.name), side: THREE.DoubleSide });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.45), mat);
+    const nm = mat({ map: nameTexture(n.name), side: THREE.DoubleSide, ...(GFX.pbr ? { emissive: 0xffffff, emissiveMap: nameTexture(n.name), emissiveIntensity: 0.25 } : {}) }, MS.sign);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.45), nm);
     m.position.set(n.x, 2.9, n.z); m.rotation.y = n.yaw;
     group.add(m);
     const p = new THREE.Mesh(poleGeo, poles.material); p.position.set(n.x, 0, n.z); p.scale.set(1, 3.1, 1); group.add(p);
   }
   // flashing amber beacons at zebra crossings (both kerbs)
   const zebras = net.crossings.filter((c) => c.type === 'zebra');
-  const beaconMat = new THREE.MeshBasicMaterial({ color: 0x4a3000 });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0x4a3000, toneMapped: false });
   const beacons = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 10, 8), beaconMat, Math.max(1, zebras.length * 2));
   const bpoles = new THREE.InstancedMesh(poleGeo, poles.material, Math.max(1, zebras.length * 2));
   let bi = 0;

@@ -2,6 +2,7 @@
 // pillars, hood and three live mirrors (render-to-texture).
 import * as THREE from 'three';
 import { LAYER } from '../core/layers.js';
+import { mat, SURF as MS } from '../core/gfx.js';
 
 export const EYE = new THREE.Vector3(-0.37, 1.17, 0.22);
 export const MIRRORS = {
@@ -15,10 +16,8 @@ export function mirrorAngles(key) {
   return { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), dir: d.normalize() };
 }
 
-const interiorMat = new THREE.MeshLambertMaterial({ color: 0x2b2c30 });
-const interiorDark = new THREE.MeshLambertMaterial({ color: 0x18191b });
-const trimMat = new THREE.MeshLambertMaterial({ color: 0x55575c });
-const seatMat = new THREE.MeshLambertMaterial({ color: 0x3a3430 });
+// interior materials are made when the first cockpit is built (after the graphics quality is known)
+let interiorMat, interiorDark, trimMat, seatMat;
 
 function box(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; }
 function beam(a, b, thick, mat) {
@@ -31,7 +30,11 @@ export class Cockpit {
   constructor(paintColor = 0xf2f2f2) {
     this.group = new THREE.Group(); this.group.name = 'cockpit';
     const g = this.group;
-    const paint = new THREE.MeshLambertMaterial({ color: paintColor });
+    interiorMat = interiorMat || mat({ color: 0x2b2c30 }, { roughness: 0.75 });
+    interiorDark = interiorDark || mat({ color: 0x18191b }, { roughness: 0.7 });
+    trimMat = trimMat || mat({ color: 0x55575c }, MS.metal);
+    seatMat = seatMat || mat({ color: 0x3a3430 }, { roughness: 0.85 });
+    const paint = mat({ color: paintColor }, { roughness: 0.35, metalness: 0.1 });
     // hood (seen through the windscreen)
     const hood = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.06, 1.45), paint);
     hood.position.set(0, 0.92, -1.58); hood.rotation.x = -0.09; g.add(hood);
@@ -45,7 +48,7 @@ export class Cockpit {
     // instrument cluster screen
     this.clusterCanvas = document.createElement('canvas'); this.clusterCanvas.width = 512; this.clusterCanvas.height = 208;
     this.clusterTex = new THREE.CanvasTexture(this.clusterCanvas); this.clusterTex.colorSpace = THREE.SRGBColorSpace;
-    const cluster = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.18), new THREE.MeshBasicMaterial({ map: this.clusterTex }));
+    const cluster = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.18), new THREE.MeshBasicMaterial({ map: this.clusterTex, toneMapped: false }));
     cluster.position.set(EYE.x, 0.955, -0.585); cluster.lookAt(EYE.x, EYE.y + 0.05, EYE.z); g.add(cluster);
     // centre screen (navigation)
     this.navTex = null;
@@ -66,7 +69,7 @@ export class Cockpit {
     g.add(beam(P(-0.84, 0.98, -0.84), P(-0.69, 1.42, -0.22), 0.07, interiorMat));
     g.add(beam(P(0.84, 0.98, -0.84), P(0.69, 1.42, -0.22), 0.07, interiorMat));
     g.add(box(1.46, 0.07, 0.12, interiorMat, 0, 1.425, -0.2));          // windscreen header
-    g.add(box(1.46, 0.04, 1.75, new THREE.MeshLambertMaterial({ color: 0x8c8780 }), 0, 1.46, 0.67)); // headliner
+    g.add(box(1.46, 0.04, 1.75, mat({ color: 0x8c8780 }, { roughness: 0.95 }), 0, 1.46, 0.67)); // headliner
     g.add(beam(P(-0.86, 0.97, 0.58), P(-0.74, 1.44, 0.6), 0.1, interiorMat)); // B pillars
     g.add(beam(P(0.86, 0.97, 0.58), P(0.74, 1.44, 0.6), 0.1, interiorMat));
     g.add(beam(P(-0.82, 0.97, 1.5), P(-0.66, 1.42, 1.0), 0.16, interiorMat)); // C pillars
@@ -102,7 +105,7 @@ export class Cockpit {
     this._lastCluster = 0;
   }
   setSteer(steerRad) { this.wheel.rotation.z = steerRad * 14; }
-  setNavTexture(tex) { this.navMesh.material = new THREE.MeshBasicMaterial({ map: tex }); }
+  setNavTexture(tex) { this.navMesh.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }); }
 
   drawCluster(s) {
     const c = this.clusterCanvas, ctx = c.getContext('2d');
