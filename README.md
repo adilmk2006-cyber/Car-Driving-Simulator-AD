@@ -76,6 +76,23 @@ The look and sound of the game were improved; the map, rules, controls and check
 - **Graphics quality** (Settings): High and Medium use the new lighting; Low keeps the simpler, faster
   lighting for slow computers (switching between them applies after reloading the page).
 
+## Driver's view (easier to see)
+
+- **Right mirror on screen**: in a left-hand-drive car the right door mirror sits at the very edge of the
+  view, behind the windscreen pillar. Its picture is now also shown at the right edge of the screen, over
+  the passenger side of the dashboard, labelled RIGHT MIRROR. Settings → *Mirrors on screen*: right
+  mirror (default), all three, or off. You still check mirrors with Z / X / R for the rules: the game
+  cannot see your eyes.
+- **Traffic lights**: bigger signal heads (300 mm lenses) and a second light across the junction on the
+  left, so you can see your light even when stopped right at the line (the overhead one is then above
+  you, as in a real car). A small traffic light next to the speed-limit sign shows your lane's light as
+  you approach (Settings → *Show the traffic light for my lane*).
+- **Messages** in the driver's view now appear low, over the dashboard, so they no longer cover the
+  traffic lights and the road ahead (in the outside views they stay at the top).
+- **Cockpit**: a slightly raised seat and a lower bonnet (the road shows from about 5-6 m ahead of the
+  bumper instead of 9 m), slimmer windscreen pillars, a higher windscreen top, bigger door mirrors and a
+  slim instrument display you can read through the steering wheel.
+
 ## Physics checks
 
 - The car's physics runs in fixed steps of 1/120 s. Grip, kerb and sand drag, speed humps and collisions

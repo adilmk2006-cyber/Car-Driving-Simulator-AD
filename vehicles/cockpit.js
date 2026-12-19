@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { LAYER } from '../core/layers.js';
 import { mat, SURF as MS } from '../core/gfx.js';
 
-export const EYE = new THREE.Vector3(-0.37, 1.17, 0.22);
+export const EYE = new THREE.Vector3(-0.37, 1.2, 0.22); // a slightly raised seat: better view over the bonnet
 export const MIRRORS = {
   rear: { pos: new THREE.Vector3(0.0, 1.33, -0.5), w: 0.27, h: 0.075 },
-  left: { pos: new THREE.Vector3(-1.0, 1.0, -0.56), w: 0.2, h: 0.13 },
-  right: { pos: new THREE.Vector3(0.93, 1.0, -0.95), w: 0.2, h: 0.13 }
+  left: { pos: new THREE.Vector3(-1.0, 1.0, -0.56), w: 0.23, h: 0.15 },
+  right: { pos: new THREE.Vector3(0.95, 0.99, -0.95), w: 0.24, h: 0.155 }
 };
 // head angles (yaw +left, pitch +up) that point the eyes at each mirror
 export function mirrorAngles(key) {
@@ -52,9 +52,10 @@ export class Cockpit {
     const black = mat({ color: 0x101113 }, { roughness: 0.5 });
     const paint = mat({ color: paintColor }, { roughness: 0.35, metalness: 0.1 });
     // hood (seen through the windscreen)
+    // (kept low, as on a real sedan: from the driver's seat the road shows from about 5-6 m ahead of the bumper)
     const hood = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.06, 1.45), paint);
-    hood.position.set(0, 0.92, -1.58); hood.rotation.x = -0.09; g.add(hood);
-    const hoodEdge = box(1.76, 0.18, 0.08, paint, 0, 0.82, -2.3); g.add(hoodEdge);
+    hood.position.set(0, 0.85, -1.58); hood.rotation.x = -0.07; g.add(hood);
+    const hoodEdge = box(1.76, 0.16, 0.08, paint, 0, 0.74, -2.3); g.add(hoodEdge);
     // dashboard: a sculpted profile (top, rounded edge, instrument face, knee roll) across the car
     const prof = new THREE.Shape();
     prof.moveTo(-1.0, 0.955);
@@ -72,9 +73,7 @@ export class Cockpit {
     g.add(new THREE.Mesh(dashGeo, interiorMat));
     // dark anti-glare top skin
     const top = box(dW - 0.02, 0.012, 0.36, interiorDark, 0, 0.996, -0.83); top.rotation.x = 0.1; g.add(top);
-    // instrument binnacle hood
-    const hoodC = box(0.54, 0.035, 0.16, interiorDark, EYE.x, 1.075, -0.64); hoodC.rotation.x = 0.08; g.add(hoodC);
-    for (const sx of [-1, 1]) g.add(box(0.025, 0.11, 0.15, interiorDark, EYE.x + sx * 0.26, 1.02, -0.64));
+    // (no instrument hood: a slim floating display keeps the road just ahead of the car in view)
     // air vents (dark louvres with a bright surround) on the dash face
     for (const vx of [-0.76, -0.04, 0.2, 0.76]) {
       g.add(box(0.15, 0.065, 0.012, trimMat, vx, 0.905, -0.628));
@@ -95,41 +94,42 @@ export class Cockpit {
     this.clusterCanvas = document.createElement('canvas'); this.clusterCanvas.width = 512; this.clusterCanvas.height = 208;
     this.clusterTex = new THREE.CanvasTexture(this.clusterCanvas); this.clusterTex.colorSpace = THREE.SRGBColorSpace;
     const cluster = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.18), new THREE.MeshBasicMaterial({ map: this.clusterTex, toneMapped: false }));
-    cluster.position.set(EYE.x, 0.955, -0.585); cluster.lookAt(EYE.x, EYE.y + 0.05, EYE.z); g.add(cluster);
-    const bez = box(0.47, 0.205, 0.02, black, 0, 0, -0.012); cluster.add(bez);
+    cluster.position.set(EYE.x, 0.96, -0.585); cluster.lookAt(EYE.x, EYE.y + 0.05, EYE.z); g.add(cluster);
+    const bez = box(0.46, 0.195, 0.02, black, 0, 0, -0.012); cluster.add(bez);
     // centre screen (navigation), mounted like a tablet on the dash
     this.navTex = null;
     this.navMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.17), new THREE.MeshBasicMaterial({ color: 0x111111 }));
     this.navMesh.position.set(0.08, 0.94, -0.615); this.navMesh.lookAt(EYE.x + 0.2, EYE.y, EYE.z); g.add(this.navMesh);
     this.navMesh.add(box(0.285, 0.195, 0.02, black, 0, 0, -0.012));
     // steering wheel: leather rim, three spokes with a bright trim strip, airbag hub
-    this.wheelTilt = new THREE.Group(); this.wheelTilt.position.set(EYE.x, 0.93, -0.3); this.wheelTilt.rotation.x = -0.36; g.add(this.wheelTilt);
+    this.wheelTilt = new THREE.Group(); this.wheelTilt.position.set(EYE.x, 0.915, -0.3); this.wheelTilt.rotation.x = -0.36; g.add(this.wheelTilt);
     this.wheel = new THREE.Group(); this.wheelTilt.add(this.wheel);
     const rimMat = mat({ color: 0x1a1a1c, map: grain }, { roughness: 0.55 });
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.025, 12, 48), rimMat); this.wheel.add(rim);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.082, 0.06, 24), interiorDark); hub.rotation.x = Math.PI / 2; this.wheel.add(hub);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.07, 0.06, 24), interiorDark); hub.rotation.x = Math.PI / 2; this.wheel.add(hub);
     const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.064, 16), trimMat); badge.rotation.x = Math.PI / 2; this.wheel.add(badge);
     for (const a of [Math.PI / 2 + Math.PI, 0.25, Math.PI - 0.25]) {
       const sp = box(0.17, 0.034, 0.024, interiorDark, Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0); sp.rotation.z = a; this.wheel.add(sp);
       const st = box(0.1, 0.006, 0.026, trimMat, Math.cos(a) * 0.11, Math.sin(a) * 0.11, 0.001); st.rotation.z = a; this.wheel.add(st);
     }
     const mark = box(0.03, 0.02, 0.03, new THREE.MeshBasicMaterial({ color: 0xc8102e }), 0, 0.185, 0.01); this.wheel.add(mark);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.32, 12), interiorDark); col.rotation.x = Math.PI / 2 - 0.36; col.position.set(EYE.x, 0.88, -0.45); g.add(col);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.32, 12), interiorDark); col.rotation.x = Math.PI / 2 - 0.36; col.position.set(EYE.x, 0.865, -0.45); g.add(col);
     // pillars, roof, doors (pillar trim matches the headliner, as in most cars)
     const P = (x, y, z) => new THREE.Vector3(x, y, z);
-    g.add(beam(P(-0.84, 0.98, -0.84), P(-0.69, 1.42, -0.22), 0.07, headliner));
-    g.add(beam(P(0.84, 0.98, -0.84), P(0.69, 1.42, -0.22), 0.07, headliner));
-    g.add(box(1.46, 0.07, 0.12, headliner, 0, 1.425, -0.2));          // windscreen header
-    g.add(box(1.46, 0.04, 1.75, headliner, 0, 1.46, 0.67)); // headliner
-    for (const vx of [-0.38, 0.38]) g.add(box(0.56, 0.025, 0.17, headliner, vx, 1.4, -0.1)); // sun visors (folded up)
-    g.add(beam(P(-0.86, 0.97, 0.58), P(-0.74, 1.44, 0.6), 0.1, headliner)); // B pillars
-    g.add(beam(P(0.86, 0.97, 0.58), P(0.74, 1.44, 0.6), 0.1, headliner));
-    g.add(beam(P(-0.82, 0.97, 1.5), P(-0.66, 1.42, 1.0), 0.16, headliner)); // C pillars
-    g.add(beam(P(0.82, 0.97, 1.5), P(0.66, 1.42, 1.0), 0.16, headliner));
+    // slim A pillars (they hide less of the road at junctions) and a slightly higher windscreen top edge
+    g.add(beam(P(-0.86, 0.985, -0.88), P(-0.7, 1.455, -0.24), 0.055, headliner));
+    g.add(beam(P(0.86, 0.985, -0.88), P(0.7, 1.455, -0.24), 0.055, headliner));
+    g.add(box(1.46, 0.06, 0.12, headliner, 0, 1.46, -0.22));          // windscreen header
+    g.add(box(1.46, 0.04, 1.75, headliner, 0, 1.49, 0.67)); // headliner
+    for (const vx of [-0.38, 0.38]) g.add(box(0.56, 0.025, 0.17, headliner, vx, 1.44, -0.12)); // sun visors (folded up)
+    g.add(beam(P(-0.86, 0.97, 0.58), P(-0.74, 1.47, 0.6), 0.1, headliner)); // B pillars
+    g.add(beam(P(0.86, 0.97, 0.58), P(0.74, 1.47, 0.6), 0.1, headliner));
+    g.add(beam(P(-0.82, 0.97, 1.5), P(-0.66, 1.45, 1.0), 0.16, headliner)); // C pillars
+    g.add(beam(P(0.82, 0.97, 1.5), P(0.66, 1.45, 1.0), 0.16, headliner));
     for (const sx of [-1, 1]) {
       g.add(box(0.07, 0.55, 2.4, interiorMat, sx * 0.9, 0.7, 0.3)); // door
       g.add(box(0.1, 0.05, 0.55, interiorDark, sx * 0.84, 0.8, -0.05)); // armrest
-      g.add(box(0.015, 0.035, 0.12, trimMat, sx * 0.862, 0.9, -0.42)); // door handle
+      g.add(box(0.012, 0.02, 0.075, trimMat, sx * 0.861, 0.905, -0.4)); // door handle
       const spk = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.01, 18), black); spk.rotation.z = Math.PI / 2; spk.position.set(sx * 0.863, 0.55, -0.35); g.add(spk);
     }
     g.add(box(0.12, 0.05, 2.3, interiorDark, -0.87, 0.975, 0.3)); // window sills
@@ -159,7 +159,7 @@ export class Cockpit {
       if (key !== 'rear') { // stalk to the door
         const s = m.pos.clone(); const t = new THREE.Vector3(Math.sign(m.pos.x) * 0.86, 0.97, -0.75);
         g.add(beam(s, t, 0.04, paint));
-      } else g.add(beam(m.pos.clone().add(new THREE.Vector3(0, 0.04, 0)), P(0, 1.43, -0.42), 0.025, interiorDark));
+      } else g.add(beam(m.pos.clone().add(new THREE.Vector3(0, 0.04, 0)), P(0, 1.46, -0.42), 0.025, interiorDark));
     }
     g.traverse((o) => o.layers.set(LAYER.COCKPIT));
     this._lastCluster = 0;

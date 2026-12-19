@@ -75,9 +75,10 @@ export class SignalController {
 }
 
 // ----------------------------------------------------------------------------------------------
-const lampGeo = new THREE.CircleGeometry(0.11, 16);
-const housingGeo = new THREE.BoxGeometry(0.34, 0.95, 0.22);
-const visorGeo = new THREE.BoxGeometry(0.3, 0.03, 0.18);
+// 300 mm lenses, as used on main roads in the UAE
+const lampGeo = new THREE.CircleGeometry(0.15, 20);
+const housingGeo = new THREE.BoxGeometry(0.44, 1.2, 0.26);
+const visorGeo = new THREE.BoxGeometry(0.38, 0.03, 0.22);
 const poleGeo = new THREE.CylinderGeometry(0.08, 0.1, 1, 8); poleGeo.translate(0, 0.5, 0);
 
 const OFF = { red: 0x2a0a0a, amber: 0x2a1c05, green: 0x062a12 };
@@ -93,7 +94,7 @@ function glowTexture() {
   ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
   glowTex = new THREE.CanvasTexture(c); return glowTex;
 }
-const glowGeo = new THREE.PlaneGeometry(0.75, 0.75);
+const glowGeo = new THREE.PlaneGeometry(1.05, 1.05);
 let housingMat = null;
 function makeHead() {
   const g = new THREE.Group();
@@ -102,13 +103,13 @@ function makeHead() {
   housing.castShadow = GFX.pbr;
   g.add(housing);
   const lamps = {}, glows = {};
-  [['red', 0.29], ['amber', 0], ['green', -0.29]].forEach(([k, y]) => {
+  [['red', 0.37], ['amber', 0], ['green', -0.37]].forEach(([k, y]) => {
     const m = new THREE.Mesh(lampGeo, new THREE.MeshBasicMaterial({ color: OFF[k], toneMapped: false }));
-    m.position.set(0, y, 0.112); g.add(m); lamps[k] = m;
-    const v = new THREE.Mesh(visorGeo, housing.material); v.position.set(0, y + 0.14, 0.2); g.add(v);
+    m.position.set(0, y, 0.132); g.add(m); lamps[k] = m;
+    const v = new THREE.Mesh(visorGeo, housing.material); v.position.set(0, y + 0.18, 0.24); g.add(v);
     if (GFX.pbr) {
       const gl = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: glowTexture(), color: ON[k], transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
-      gl.position.set(0, y, 0.13); gl.visible = false; gl.renderOrder = 2; g.add(gl); glows[k] = gl;
+      gl.position.set(0, y, 0.15); gl.visible = false; gl.renderOrder = 2; g.add(gl); glows[k] = gl;
     }
   });
   g.userData.lamps = lamps; g.userData.glows = glows;
@@ -170,7 +171,7 @@ export class SignalSystem {
       for (let k = 0; k < ins.length; k++) {
         const lane = ins[k];
         const p = add(base, scale(r, lane.offset));
-        const h = makeHead(); h.position.set(p.x, 5.05, p.z); h.rotation.y = yaw; this.group.add(h);
+        const h = makeHead(); h.position.set(p.x, 4.95, p.z); h.rotation.y = yaw; this.group.add(h);
         this.heads.push({ group: h, ctrl, arm: arm.name });
       }
       // far-side head (across the junction) for drivers at the line
@@ -178,6 +179,15 @@ export class SignalSystem {
       this._pole(far, 3.2, poleMat);
       const h2 = makeHead(); h2.position.set(far.x, 2.9, far.z); h2.rotation.y = yaw; this.group.add(h2);
       this.heads.push({ group: h2, ctrl, arm: arm.name });
+      // second far-side head on the left (on the far road's central median, or its far kerb): drivers in the
+      // left lane, and anyone stopped right at the line, can see it ahead
+      const opp = node.armList.find((a) => a !== arm && a.dir.x * arm.dir.x + a.dir.z * arm.dir.z < -0.9);
+      const farRoad = opp ? opp.road : road;
+      const latL = farRoad.median >= 2 ? 0 : -(farRoad.hw + 1.2);
+      const farL = add(add(node.p, scale(dIn, (dIn.x !== 0 ? node.box.hx : node.box.hz) + 2.5)), scale(r, latL));
+      this._pole(farL, 3.5, poleMat);
+      const h3 = makeHead(); h3.position.set(farL.x, 3.2, farL.z); h3.rotation.y = yaw; this.group.add(h3);
+      this.heads.push({ group: h3, ctrl, arm: arm.name });
     }
     // pedestrian signals at both ends of each crosswalk
     for (const cr of this.net.crossings) {

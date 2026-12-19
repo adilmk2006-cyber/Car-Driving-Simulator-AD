@@ -14,6 +14,7 @@ export class Hud {
     this.gear = $('hud-gear'); this.hold = $('hud-hold'); this.hb = $('hud-hb'); this.gapEl = $('hud-gap');
     this.gaze = $('hud-gaze'); this.loc = $('hud-location'); this.tip = $('hud-tip'); this.mode = $('hud-mode');
     this.signsEl = $('hud-signs'); this._signKey = ''; this._tip = null;
+    this.sig = $('hud-signal'); this.sigText = this.sig.querySelector('span'); this._sigKey = '';
     this.siren = $('hud-siren'); this.sirenText = this.siren.querySelector('span'); this._sirenKey = '';
     this.tip.style.display = 'none';
     this.gaze.innerHTML = '<span>Checks:</span> <b data-k="leftShoulder">◤L</b><b data-k="leftMirror">L</b><b data-k="rearMirror">REAR</b><b data-k="rightMirror">R</b><b data-k="rightShoulder">R◥</b>';
@@ -21,6 +22,8 @@ export class Hud {
     this._limit = null; this._speed = -1; this._lastLoc = '';
   }
   show(v) { this.el.classList.toggle('hidden', !v); }
+  // messages sit low in the driver's view (keeping the windscreen clear) and at the top in the outside views
+  setCamMode(mode) { if (mode !== this._cam) { this._cam = mode; this.el.classList.toggle('cam-cockpit', mode === 'cockpit'); } }
   setMode(t) { this.mode.textContent = t; }
 
   update(player, engine, now) {
@@ -52,6 +55,17 @@ export class Hud {
       const p = engine.loc && engine.loc.path;
       const ar = p && p.kind === 'lane' && p.road.name ? p.road.name.ar : p && p.kind === 'connector' && p.node.name ? p.node.name.ar : '';
       this.loc.innerHTML = `${locText}${ar ? ` <span class="ar">${ar}</span>` : ''}`;
+    }
+    // the traffic light for your lane, while approaching a signalised junction (also when stopped at the line)
+    let sig = '';
+    if (this.showSignal !== false && engine.onLane && engine.lane) {
+      const lane = engine.lane, n = lane.to, toEnd = lane.poly.length - engine.laneS;
+      if (n && n.type === 'signal' && lane.toArm && toEnd < 110) sig = engine.signals.stateForArm(n, lane.toArm.name);
+    }
+    if (sig !== this._sigKey) {
+      this._sigKey = sig;
+      this.sig.className = sig ? 'show ' + sig : '';
+      this.sigText.textContent = sig === 'red' ? 'STOP' : sig === 'amber' ? 'STOP if safe' : sig === 'green' ? 'GO if clear' : '';
     }
     // emergency vehicle warning
     const em = engine.emNear;

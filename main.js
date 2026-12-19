@@ -26,6 +26,7 @@ import { ReplayViewer } from './ui/replay.js';
 import { buildMapImage } from './ui/mapRender.js';
 import { fmtTime } from './ui/report.js';
 import { GFX, setGfxQuality } from './core/gfx.js';
+import { MirrorInsets } from './ui/mirrorInsets.js';
 
 const loadingMsg = document.getElementById('loading-msg');
 const setMsg = (t) => { loadingMsg.textContent = t; };
@@ -73,6 +74,7 @@ async function boot() {
   const spawn = net.spawnPose(MAP.spawn);
   player.reset(spawn);
   const rig = new CameraRig(renderer, player, settings);
+  const mirrorInsets = new MirrorInsets(player);
   const input = new Input(canvas);
   const sfx = new Sfx();
 
@@ -128,6 +130,7 @@ async function boot() {
     document.getElementById('hud-minimap-wrap').style.display = settings.minimap ? '' : 'none';
     document.documentElement.className = 'ts-' + (settings.textSize || 'large');
     hud.showSigns = settings.signFeed !== false;
+    hud.showSignal = settings.signalRepeater !== false;
   }
   applySettings('init');
 
@@ -400,6 +403,7 @@ async function boot() {
       cam = rig.camera;
       scenery.followSun(player);
       player.renderMirrors(renderer, scene, settings.mirrors && rig.mode === 'cockpit' && !state.paused);
+      hud.setCamMode(rig.mode);
       hud.update(player, engine, state.now);
       if (frameN % 2 === 0) { minimap.draw(player, traffic, peds); if (rig.mode === 'cockpit') navTex.needsUpdate = true; }
       toasts.update(state.paused ? 0 : dt);
@@ -415,6 +419,8 @@ async function boot() {
       scenery.followSun({ x: cx, z: cz });
     }
     renderer.render(scene, cam);
+    // on-screen mirror pictures in the driver's view (the right door mirror is at the very edge of the screen)
+    if (state.mode === 'driving' && rig.mode === 'cockpit' && settings.mirrors) mirrorInsets.render(renderer, settings.mirrorInsets || 'right');
     requestAnimationFrame(frame);
   }
 

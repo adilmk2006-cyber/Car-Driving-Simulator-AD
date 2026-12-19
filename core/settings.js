@@ -13,6 +13,8 @@ export const DEFAULT_SETTINGS = {
   explainMistakes: 'serious',    // off | serious | all: pause the drive and explain a mistake on a big card
   signFeed: true,                // show the road signs you pass (with their meaning) on the HUD
   emergencyVehicles: true,       // an ambulance with siren sometimes comes up behind you (practise giving way)
+  mirrorInsets: 'right',         // off | right | all: mirror pictures on screen in the driver's view
+  signalRepeater: true,          // show the traffic light for your lane next to the speed-limit sign
   trafficDensity: 1.0,           // 0.3 .. 1.6
   pedestrianDensity: 1.0,        // 0.3 .. 1.6
   fov: 72,
